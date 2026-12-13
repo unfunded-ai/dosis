@@ -1,0 +1,13 @@
+# Dosis · Cloudflare Worker settings. The database is created for you on the first deploy.
+# Before the first deploy: run `node tools/build2.mjs` (makes dist/modules), and `node tools/keys.mjs` for your own reminder keys.
+name = "dosis"
+main = "dist/modules/worker.js"
+compatibility_date = "2025-09-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dosis-data"
+
+# Every minute: send the reminders that are due.
+[triggers]
+crons = ["* * * * *"]

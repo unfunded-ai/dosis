@@ -1,0 +1,8 @@
+{
+  "name": "dosis-test",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "http_ece": "^1.2.1"
+  }
+}

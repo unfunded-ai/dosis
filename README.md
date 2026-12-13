@@ -1,0 +1,117 @@
+<p align="center"><img src="docs/today.webp" alt="Dosis today: a countdown to the next shot and today's tablets" width="260"></p>
+
+<h1 align="center">Dosis</h1>
+
+<p align="center"><b>Every pill, every shot and every blood test, on one phone.</b></p>
+
+<p align="center"><a href="https://boing.land/dosis/"><b>boing.land/dosis</b></a> · <a href="https://boing.land/dosis/try/">Try the real app</a> · <a href="https://boing.land/dosis/setup/">Set it up, step by step</a> · iPhone and Android</p>
+
+---
+
+Tablets morning and night, a shot every few days, doses that change, and lab results full of numbers nobody explains. It is easy to miss a dose, hard to remember when you last took something, and harder still to know if your health is moving the right way.
+
+**Dosis is a medicine reminder and a health record in one.** It reminds you until each dose is done and keeps a calendar of everything you took. Every blood test becomes a gauge that says normal, watch or act on, with a plain-words summary and your next steps. At the doctor, one page lists everything you take.
+
+No account, no ads, no app store. It lives on your phone's Home Screen and runs on your own free Cloudflare account.
+
+<table><tr><td align="center" width="25%"><img src="docs/today.webp" alt="Today" width="200"><br><sub>Today at a glance</sub></td><td align="center" width="25%"><img src="docs/calendar.webp" alt="Calendar" width="200"><br><sub>A calendar that remembers</sub></td><td align="center" width="25%"><img src="docs/doctor.webp" alt="For your doctor" width="200"><br><sub>Show my doctor</sub></td></tr></table>
+
+## What it does
+
+- **Every pill. Every shot.** Injections and tablets, each with its own dose, unit and days. Once a day, twice a week, every few days, or for a set number of days.
+- **It won't let you forget.** A reminder at the right time, then again after 1, 2 and 3 hours until you mark it done. Or push it: after dinner, at bedtime, in an hour.
+- **Today at a glance.** A live countdown to the next shot, today's tablets by moment of the day, one tap to log.
+- **Your body on one page.** Every blood test as a gauge with a verdict and a trend line, grouped into heart, sugar, kidneys and blood.
+- **A health summary in plain words.** A score, what is going well, what to keep an eye on, and your next three moves.
+- **Blood pressure and weight.** Log in seconds, see the trend over 1, 3, 6 or 12 months. BMI included.
+- **Show my doctor.** Your current medicines on one clean page, ready to share as a PDF.
+- **Private by design.** The lock screen never shows what you take, just "Your 18:00 reminder". Each phone has its own private key: no passwords, no logins. A backup every day in your own account, kept for 90 days.
+
+Not medical advice. Dosis reminds you and keeps the record. Your doctor decides.
+
+## What you need
+
+- An iPhone or an Android phone
+- A free [Cloudflare](https://dash.cloudflare.com/sign-up) account, where your own copy runs
+- A computer, once, with [Node.js](https://nodejs.org)
+
+**The easy way:** the plain-words guide at [boing.land/dosis/setup](https://boing.land/dosis/setup/). Or let Claude on your computer do it for you: the guide shows how.
+
+## Set it up
+
+Open a terminal in this folder and follow the steps.
+
+1. **Build the app.**
+
+   ```
+   node tools/build2.mjs
+   ```
+
+   This makes the `dist` folder that goes to Cloudflare.
+
+2. **Sign in to Cloudflare.**
+
+   ```
+   npx wrangler login
+   ```
+
+   A browser window opens. Sign in and press Allow.
+
+3. **Put Dosis online.**
+
+   ```
+   npx wrangler deploy
+   ```
+
+   The worker is called `dosis`. It also needs a database called `dosis-data`.
+   Recent versions of Wrangler create that database for you on this first deploy. If yours does not, run `npx wrangler d1 create dosis-data`, copy the `database_id` it prints into `wrangler.toml` under `database_name`, and run `npx wrangler deploy` again.
+   The tables inside the database are made by Dosis itself the first time it runs.
+
+4. **Make your own reminder keys.**
+
+   ```
+   node tools/keys.mjs
+   ```
+
+   It prints two values, `VAPID_PUBLIC` and `VAPID_PRIVATE`. Keep them private.
+
+5. **Give the keys to Cloudflare.** Run each line and paste the matching value when it asks:
+
+   ```
+   npx wrangler secret put VAPID_PUBLIC
+   npx wrangler secret put VAPID_PRIVATE
+   ```
+
+   For `VAPID_PRIVATE`, paste everything between the quotes after `"VAPID_PRIVATE":`, without the backslashes, so it starts with `{"kty"`.
+
+   Optional: `npx wrangler secret put CONTACT_EMAIL` with an email address of yours. The phone's push service can use it to reach you if something goes wrong. Without it, a placeholder address is used.
+
+6. **Open it on your phone.** Cloudflare shows your address, like `https://dosis.yourname.workers.dev`. Open it in Safari, Chrome or Firefox. Easiest: email the address to yourself and tap it on the phone.
+
+7. **Put it on your Home Screen.**
+   - iPhone: tap Share, then Add to Home Screen. On iPhone, reminders only work when you open Dosis from its Home Screen icon.
+   - Android: tap the three dots, then Add to Home screen or Install app.
+
+8. **Turn on reminders.** Open Dosis from the Home Screen. When it asks to send notifications, tap Allow.
+
+9. **Add your first medicine.** Name, dose and when you take it. Dosis reminds you from then on.
+
+## Update to a new version
+
+1. Get the new version of this folder (download it again from GitHub, or `git pull`).
+2. Run `node tools/build2.mjs`.
+3. Run `npx wrangler deploy`.
+
+Your medicines, history and keys stay where they are. The app on your phone picks up the new version the next time you open it.
+
+## How it is built
+
+- `public/` is the app on the phone (plain HTML, CSS and JavaScript).
+- `src/` is the Cloudflare Worker: it keeps your list in D1 and sends the reminders every minute (`webpush.js`).
+- `tools/build2.mjs` makes the `dist` folder that goes to Cloudflare. `tools/keys.mjs` makes your own reminder keys.
+
+---
+
+<p align="center"><a href="https://boing.land/dosis/"><b>boing.land/dosis</b></a> · <a href="https://boing.land/apps/">All the apps</a> · <a href="https://boing.land/journal/">Journal</a> · <a href="LICENSE">License</a></p>
+
+<p align="center">Free for personal use (PolyForm Noncommercial 1.0.0): read it, change it, share it, just don't sell it.<br>Made at <a href="https://boing.land"><b>boing.land</b></a>. Real software by one person.</p>
