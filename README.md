@@ -4,7 +4,7 @@
 
 <p align="center"><b>Every pill, every shot and every blood test, on one phone.</b></p>
 
-<p align="center"><a href="https://boing.land/dosis/"><b>boing.land/dosis</b></a> · <a href="https://boing.land/dosis/try/">Try the real app</a> · <a href="https://boing.land/dosis/setup/">Set it up, step by step</a> · iPhone and Android</p>
+<p align="center"><a href="https://unfunded.ai/dosis/"><b>unfunded.ai/dosis</b></a> · <a href="https://unfunded.ai/dosis/try/">Try the real app</a> · <a href="https://unfunded.ai/dosis/setup/">Set it up, step by step</a> · iPhone and Android</p>
 
 ---
 
@@ -35,7 +35,7 @@ Not medical advice. Dosis reminds you and keeps the record. Your doctor decides.
 - A free [Cloudflare](https://dash.cloudflare.com/sign-up) account, where your own copy runs
 - A computer, once, with [Node.js](https://nodejs.org)
 
-**The easy way:** the plain-words guide at [boing.land/dosis/setup](https://boing.land/dosis/setup/). Or let Claude on your computer do it for you: the guide shows how.
+**The easy way:** the plain-words guide at [unfunded.ai/dosis/setup](https://unfunded.ai/dosis/setup/). Or let Claude on your computer do it for you: the guide shows how.
 
 ## Set it up
 
@@ -112,6 +112,6 @@ Your medicines, history and keys stay where they are. The app on your phone pick
 
 ---
 
-<p align="center"><a href="https://boing.land/dosis/"><b>boing.land/dosis</b></a> · <a href="https://boing.land/apps/">All the apps</a> · <a href="https://boing.land/journal/">Journal</a> · <a href="LICENSE">License</a></p>
+<p align="center"><a href="https://unfunded.ai/dosis/"><b>unfunded.ai/dosis</b></a> · <a href="https://unfunded.ai/apps/">All the apps</a> · <a href="https://unfunded.ai/journal/">Journal</a> · <a href="LICENSE">License</a></p>
 
-<p align="center">Free for personal use (PolyForm Noncommercial 1.0.0): read it, change it, share it, just don't sell it.<br>Made at <a href="https://boing.land"><b>boing.land</b></a>. Real software by one person.</p>
+<p align="center">Free for personal use (PolyForm Noncommercial 1.0.0): read it, change it, share it, just don't sell it.<br>Made at <a href="https://unfunded.ai"><b>unfunded.ai</b></a>. Real software by one person.</p>
