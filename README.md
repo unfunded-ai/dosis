@@ -19,8 +19,9 @@ No account, no ads, no app store. It lives on your phone's Home Screen and runs 
 ## What it does
 
 - **Every pill. Every shot.** Injections and tablets, each with its own dose, unit and days. Once a day, twice a week, every few days, or for a set number of days.
-- **It won't let you forget.** A reminder at the right time, then again after 1, 2 and 3 hours until you mark it done. Or push it: after dinner, at bedtime, in an hour.
-- **Today at a glance.** A live countdown to the next shot, today's tablets by moment of the day, one tap to log.
+- **It won't let you forget, or nag you.** A reminder at the right time, and once more an hour later if it is still not done. Tick it off and the reminders stop. Things due at the same time share one reminder. Or push it: after dinner, at bedtime, in an hour.
+- **Today at a glance.** All of today's shots in the black card at the top, with a live countdown to the next one. Today's tablets by moment of the day, one tap to log.
+- **Ask dosis.** Tap the sparkle at the top and type a change in plain words, like “Move my Monday injection to Tuesday” or “I weighed 180 this morning”. Dosis shows what it understood, old value and new, and saves only after your yes. It runs on Cloudflare's own AI in your account and stops by itself before the free daily allowance is used up, so it never costs money.
 - **Your body on one page.** Every blood test as a gauge with a verdict and a trend line, grouped into heart, sugar, kidneys and blood.
 - **A health summary in plain words.** A score, what is going well, what to keep an eye on, and your next three moves.
 - **Blood pressure and weight.** Log in seconds, see the trend over 1, 3, 6 or 12 months. BMI included.
@@ -102,12 +103,12 @@ Open a terminal in this folder and follow the steps.
 2. Run `node tools/build2.mjs`.
 3. Run `npx wrangler deploy`.
 
-Your medicines, history and keys stay where they are. The app on your phone picks up the new version the next time you open it.
+Your medicines, history and keys stay where they are. The app on your phone picks up the new version the next time you open it. The AI setting for ask dosis is already in `wrangler.toml`, so there is nothing extra to do.
 
 ## How it is built
 
 - `public/` is the app on the phone (plain HTML, CSS and JavaScript).
-- `src/` is the Cloudflare Worker: it keeps your list in D1 and sends the reminders every minute (`webpush.js`).
+- `src/` is the Cloudflare Worker: it keeps your list in D1 and sends the reminders every minute (`webpush.js`). `assistant.js` is the ask dosis part on the server; `public/talk.js` checks every change it proposes before it is shown to you.
 - `tools/build2.mjs` makes the `dist` folder that goes to Cloudflare. `tools/keys.mjs` makes your own reminder keys.
 
 ---

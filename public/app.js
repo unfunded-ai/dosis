@@ -1,4 +1,5 @@
 import * as L from './logic.js';
+import * as T from './talk.js';
 
 // ---------- small helpers ----------
 const $app = document.getElementById('app');
@@ -42,7 +43,7 @@ async function api(path, opts = {}) {
 // ---------- state ----------
 let state = null;
 let subscribed = false;
-const ui = { info: null, lab: null, tab: 'inj', open: new Set(), edit: null, sheet: null, calMonth: null, calSel: null, calQ: '', health: false, doctor: false, bp: null, bpRange: 1, wRange: 1 };
+const ui = { info: null, lab: null, tab: 'inj', open: new Set(), edit: null, sheet: null, calMonth: null, calSel: null, calQ: '', health: false, doctor: false, bp: null, bpRange: 1, wRange: 1, talk: null };
 
 function loadCached() {
   try { const s = JSON.parse(localStorage.getItem('dosis.state') || 'null'); if (s && s.settings) return s; } catch (_) {}
@@ -103,6 +104,8 @@ const I = {
   back: () => `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="#0B0B0F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   fwd: () => `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="#0B0B0F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   cal: () => `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3" fill="none" stroke="#0B0B0F" stroke-width="1.8"/><path d="M4 10h16M9 3v4M15 3v4" fill="none" stroke="#0B0B0F" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+  ai: (s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6c.65 4.1 2.75 6.2 6.85 6.85-4.1.65-6.2 2.75-6.85 6.85-.65-4.1-2.75-6.2-6.85-6.85C7.25 12.2 9.35 10.1 10 6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M18.5 2.6c.3 1.75 1.15 2.6 2.9 2.9-1.75.3-2.6 1.15-2.9 2.9-.3-1.75-1.15-2.6-2.9-2.9 1.75-.3 2.6-1.15 2.9-2.9z" fill="currentColor"/></svg>`,
+  send: (s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5.5M6 11.2l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   logoO: (ring = '#0B0B0F', halo = '#FFFFFF', dot = '#C8F031') => `<svg width="28" height="27" viewBox="0 0 32 31" aria-hidden="true" style="display:block"><circle cx="16" cy="15.5" r="12.6" fill="none" stroke="${ring}" stroke-width="4.8"/><circle cx="25.2" cy="6.3" r="6.2" fill="${halo}"/><circle cx="25.2" cy="6.3" r="4.2" fill="${dot}"/></svg>`
 };
 
@@ -156,7 +159,7 @@ function brandMark(px, check) {
   return `<svg width="${px}" height="${px}" viewBox="22 22 56 56" aria-hidden="true" style="display:block"><circle cx="50" cy="50" r="25" fill="none" stroke="#FFFFFF" stroke-width="4.8"/><circle cx="67.7" cy="32.3" r="8.2" fill="#0B0B0F"/><circle cx="67.7" cy="32.3" r="5.6" fill="#C8F031"/>${tick}</svg>`;
 }
 function header(title, date = true) {
-  return `<div class="head"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px">${wordmark(26)}${date ? `<p class="eyebrow">${esc(fmtLongDate(today()))}</p>` : ''}</div><h1 class="title" style="margin-top:32px">${title}</h1></div>`;
+  return `<div class="head"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px">${wordmark(26)}<div class="head-r">${date ? `<p class="eyebrow">${esc(fmtLongDate(today()))}</p>` : ''}<button class="ai-btn" data-act="talk" aria-label="Ask dosis to change something">${I.ai()}</button></div></div><h1 class="title" style="margin-top:32px">${title}</h1></div>`;
 }
 
 function todayCheckCard() {
@@ -245,8 +248,15 @@ function todayPillsCard() {
 function emptyHero(text, sub, cta) {
   return `<div class="hero slim"><div class="slim-row">${brandMark(56)}<div><p class="name">${text}</p><p class="sub">${sub}</p></div></div>${cta ? `<button class="btn lime" style="width:100%" data-act="tab" data-tab="set">${cta}</button>` : ''}</div>`;
 }
-function doneHero(text) {
-  return `<div class="hero slim"><div class="slim-row">${brandMark(56, true)}<div><p class="name">${text}</p><p class="sub">Nothing left today</p></div></div></div>`;
+function doneHero(text, rows = '') {
+  return `<div class="hero slim"><div class="slim-row">${brandMark(56, true)}<div><p class="name">${text}</p><p class="sub">Nothing left today</p></div></div>${rows}</div>`;
+}
+// Today's other injections, inside the black card: waiting ones first, then the ones already taken
+function heroRows(list, narrow) {
+  if (!list.length) return '';
+  return `<div class="hero-rows${narrow ? ' narrow' : ''}">${list.map(i => `<div class="hero-row">${circ(i)}
+      <span class="row-text"><span class="row-title">${esc(i.name)}</span><span class="row-sub">${esc(i.detail)}${i.takenAt ? ' · taken ' + i.takenAt : ''}</span></span>
+      ${i.takenAt ? '' : `<span class="row-time">${i.eff}</span>`}</div>`).join('')}</div>`;
 }
 
 function viewInjections() {
@@ -257,7 +267,7 @@ function viewInjections() {
   let hero;
   if (!state.injections.length) hero = emptyHero('No injections yet', 'Add them in Settings', 'Go to Settings');
   else if (!items.length) { const nx = nextInjection(); hero = emptyHero('No injections today', nx ? `Next: ${esc(nx.item.name)} · ${L.daysBetween(n.ymd, nx.ymd) === 1 ? 'tomorrow' : fmtShortDate(nx.ymd)} ${nx.item.eff}` : 'A free day'); }
-  else if (!pending.length) hero = doneHero('All done for today');
+  else if (!pending.length) hero = doneHero('All done for today', heroRows(taken, true));
   else {
     const next = pending[0];
     const mins = L.toMin(next.eff) - n.min;
@@ -268,17 +278,11 @@ function viewInjections() {
     hero = `<div class="hero slim"><div class="slim-row">${ring(Math.max(fill, 0.03), num, unit)}
       <button class="slim-text" data-act="edit-inj" data-id="${next.id}" aria-label="Change dose"><p class="name">${esc(next.name)}</p><p class="sub">${esc(next.detail)} · ${next.eff}</p></button>
       <button class="btn lime slim-btn" data-act="take" data-key="${next.key}">Log it</button></div>
+      ${heroRows([...pending.slice(1), ...taken])}
     </div>`;
   }
-  const later = pending.slice(1);
-  const rows = (list, done) => list.map(i => `<div class="item"><div class="row-btn" style="cursor:default">
-      ${circ(i)}
-      <span class="row-text"><span class="row-title">${esc(i.name)}</span><span class="row-sub">${esc(i.detail)}${done ? ' · taken ' + i.takenAt : ''}</span></span>
-      <span class="row-time">${i.eff}</span></div></div>`).join('');
   return `<div class="screen front">${header('Injections')}<div class="front-body">${hero}
     ${todayPillsCard()}
-    ${later.length ? `<div class="list"><p class="label">Later today</p>${rows(later, false)}</div>` : ''}
-    ${taken.length ? `<div class="list"><p class="label">Earlier today</p>${rows(taken, true)}</div>` : ''}
     ${healthTiles()}
   </div></div>`;
 }
@@ -1052,10 +1056,12 @@ function render() {
   if (ui.doctor) html += viewDoctor();
   if (ui.sheet) html += viewSheet();
   if (ui.bp) html += viewBpForm();
+  if (ui.talk) html += viewTalk();
   const page = document.querySelector('.page');
   const scroll = page ? page.scrollTop : null;
   $app.innerHTML = html;
   if (scroll !== null) { const p = document.querySelector('.page'); if (p) p.scrollTop = scroll; }
+  if (ui.talk) talkShown();
 }
 
 let toastTimer = null;
@@ -1174,10 +1180,15 @@ function openFromUrl(url) {
 document.addEventListener('click', async ev => {
   const el = ev.target.closest('[data-act]');
   if (!el) return;
-  if ((el.dataset.act === 'close-sheet' || el.dataset.act === 'bp-close') && ev.target.closest('[data-stop]')) return;
+  if ((el.dataset.act === 'close-sheet' || el.dataset.act === 'bp-close' || el.dataset.act === 'talk-close') && ev.target.closest('[data-stop]')) return;
   const a = el.dataset.act;
   const e = ui.edit;
   switch (a) {
+    case 'talk': openTalk(); break;
+    case 'talk-close': closeTalk(); break;
+    case 'talk-save': talkSave(); return;
+    case 'talk-no': talkNo(); return;
+    case 'talk-undo': talkUndo(); return;
     case 'tab': ui.tab = el.dataset.tab; ui.open.clear(); window.scrollTo(0, 0); break;
     case 'fold': { const id = el.dataset.id; ui.open.has(id) ? ui.open.delete(id) : ui.open.add(id); break; }
     case 'take': {
@@ -1329,7 +1340,7 @@ document.addEventListener('click', async ev => {
 let drag = null;
 document.addEventListener('touchstart', ev => {
   const sh = ev.target.closest('.sheet');
-  if (!sh || ev.target.closest('input')) return;
+  if (!sh || ev.target.closest('input') || ev.target.closest('.talk-log')) return;
   drag = { sh, y0: ev.touches[0].clientY, t0: Date.now(), dy: 0 };
   sh.style.transition = 'none';
 }, { passive: true });
@@ -1346,7 +1357,7 @@ document.addEventListener('touchend', () => {
   sh.style.transition = 'transform .22s ease';
   if (dy > 110 || fast) {
     sh.style.transform = 'translateY(110%)';
-    setTimeout(() => { ui.sheet = null; ui.bp = null; render(); }, 200);
+    setTimeout(() => { ui.sheet = null; ui.bp = null; closeTalk(); render(); }, 200);
   } else sh.style.transform = '';
 });
 
@@ -1362,6 +1373,7 @@ function confirmDelete(el) {
 document.addEventListener('input', ev => {
   const el = ev.target;
   if (el.dataset.bp && ui.bp) { ui.bp[el.dataset.bp] = el.value; return; }
+  if (el.hasAttribute('data-talk') && ui.talk) { ui.talk.typed = el.value; return; }
   if (el.hasAttribute('data-calq')) {
     const had = !!ui.calQ.trim();
     ui.calQ = el.value;
@@ -1393,6 +1405,170 @@ document.addEventListener('change', ev => {
     save(); ui.sheet = null; toast(`I'll remind you at ${el.value}`); render();
   }
 });
+
+
+// ---------- ask dosis ----------
+// Tap the AI symbol, type what you want changed, and dosis answers in writing. It shows what it understood and
+// saves only after a yes or a tap on Save (ticking something off as taken is the one thing it does right away, with an Undo).
+const talkPlain = s => String(s).toLowerCase().replace(/['’]/g, '').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const TALK_YES = /^(yes|yeah|yep|yup|ja|ok|okay|sure|correct|right|exactly|perfect|accept|confirm|approve|approved|save it|save that|save|do it|go ahead|sounds good|looks good|that is right|thats right|that is correct|thats correct|please do)( (yes|please|thanks|thank you|save it|save that|save|do it|go ahead|that is right|thats right|that is correct|thats correct|correct|sounds good|looks good|it is))*$/;
+const TALK_NO = /^(no|nope|nah|nej|cancel|stop|dont|do not|never mind|nevermind|not now|forget it|leave it)( (no|thanks|thank you|please|dont save|do not save|dont save it|leave it|cancel|cancel it|forget it|not now|stop))*$/;
+function talkLines(lines) {
+  return lines.map(l => `<div class="talk-line${((l.from || '') + l.to).length > 20 ? ' wide' : ''}"><span class="l"><span class="t">${esc(l.title)}</span><span class="s">${esc(l.sub || '')}</span></span>
+    <span class="r">${l.from ? `<span class="from">${esc(l.from)}</span><span class="arrow">→</span>` : ''}<span class="to">${esc(l.to)}</span></span></div>`).join('');
+}
+function talkLog() {
+  const t = ui.talk;
+  const hints = t.msgs.length === 1 ? `<div class="talk-hints"><p>You can type things like</p><p>I weighed 180 this morning</p><p>Move my Monday injection to Tuesday</p><p>What do I take at dinner?</p></div>` : '';
+  return t.msgs.map(m => `<p class="talk-msg ${m.who}">${esc(m.text)}</p>`).join('') + hints;
+}
+function talkCard() {
+  const t = ui.talk;
+  if (t.pending) return `<div class="hero slim talk-card">${talkLines(t.pending.lines)}<div class="btnrow"><button type="button" class="btn lime" data-act="talk-save">Save</button><button type="button" class="btn dark" data-act="talk-no">Not now</button></div></div>`;
+  if (t.saved) return `<div class="hero slim talk-card">${talkLines(t.saved.lines)}<div class="talk-done"><span class="ok">${I.check('#C8F031', 16)} Saved</span><button type="button" data-act="talk-undo">Undo</button></div></div>`;
+  return '';
+}
+const talkSendIcon = () => ui.talk.busy ? '<span class="talk-dots"><i></i><i></i><i></i></span>' : I.send();
+const talkPlace = () => ui.talk.busy ? 'Thinking…' : ui.talk.pending ? 'Type yes, or what to change' : 'Type what you want changed';
+function viewTalk() {
+  const t = ui.talk;
+  return `<div class="scrim talk-scrim" data-act="talk-close"><div class="sheet talk" data-stop="1">
+    <span class="grab"></span>
+    <div class="talk-log" id="talk-log">${talkLog()}</div>
+    <div id="talk-card">${talkCard()}</div>
+    <form class="talk-bar" data-talkform="1">
+      <input class="talk-in" data-talk="1" type="text" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" value="${esc(t.typed)}" placeholder="${talkPlace()}" aria-label="Type to dosis">
+      <button type="submit" class="talk-send" aria-label="Send">${talkSendIcon()}</button>
+    </form>
+  </div></div>`;
+}
+function talkScroll() { const l = document.getElementById('talk-log'); if (l) l.scrollTop = l.scrollHeight; }
+// Keeps the sheet sitting right on top of the iPhone keyboard
+function talkFit() {
+  const sc = document.querySelector('.talk-scrim'), vv = window.visualViewport;
+  if (!sc) return;
+  if (vv) { sc.style.top = vv.offsetTop + 'px'; sc.style.bottom = 'auto'; sc.style.height = vv.height + 'px'; }
+  talkScroll();
+}
+if (window.visualViewport) { window.visualViewport.addEventListener('resize', talkFit); window.visualViewport.addEventListener('scroll', talkFit); }
+// Runs after the screen has been drawn with the sheet open: the first time, the cursor goes straight into the text field
+function talkShown() {
+  const t = ui.talk;
+  talkFit();
+  if (t.fresh) { t.fresh = false; const inp = document.querySelector('.talk-in'); if (inp) inp.focus(); }
+}
+// Updates the open sheet in place, so the text field keeps its place and the keyboard stays up
+function talkPaint() {
+  const t = ui.talk, log = document.getElementById('talk-log');
+  if (!t) return;
+  if (!log) { render(); return; }
+  log.innerHTML = talkLog();
+  document.getElementById('talk-card').innerHTML = talkCard();
+  document.querySelector('.talk-send').innerHTML = talkSendIcon();
+  const inp = document.querySelector('.talk-in');
+  inp.placeholder = talkPlace();
+  if (inp.value !== t.typed) inp.value = t.typed;
+  talkScroll();
+}
+function talkSay(text) { if (ui.talk && text) ui.talk.msgs.push({ who: 'dosis', text }); }
+function openTalk() {
+  if (ui.talk) return;
+  const name = (((state.profile || {}).name || '').trim().split(/\s+/)[0]) || '';
+  ui.talk = { turn: 0, busy: false, fresh: true, msgs: [{ who: 'dosis', text: `Hi${name ? ' ' + name : ''}. What would you like to change?` }], pending: null, saved: null, typed: '' };
+}
+function closeTalk() { ui.talk = null; }
+// Saves what is waiting, after checking it once more against the list as it is right now
+function talkApply(raw) {
+  const t = ui.talk, n = now();
+  const c = T.checkActions(state, raw, n);
+  if (!c.ok.length) return null;
+  const before = JSON.stringify(state);
+  T.applyActions(state, c.ok, n);
+  save();
+  t.saved = { lines: c.lines, before };
+  t.pending = null;
+  return c;
+}
+function talkSave() {
+  const t = ui.talk;
+  if (!t || !t.pending) return;
+  t.turn++; t.busy = false;
+  talkSay(talkApply(t.pending.raw) ? 'Saved.' : 'That no longer fits your list, so I left it as it was.');
+  t.pending = null;
+  talkPaint();
+}
+function talkNo() {
+  const t = ui.talk;
+  if (!t || !t.pending) return;
+  t.turn++; t.busy = false; t.pending = null;
+  talkSay('Okay, I left it as it was.');
+  talkPaint();
+}
+function talkUndo() {
+  const t = ui.talk;
+  if (!t || !t.saved) return;
+  try { state = JSON.parse(t.saved.before); save(); } catch (_) { return; }
+  t.saved = null;
+  talkSay('Undone. It is back the way it was.');
+  talkPaint();
+}
+async function talkSend(text) {
+  const t = ui.talk;
+  if (!t || t.busy) return;
+  const turn = ++t.turn;
+  const history = t.msgs.slice(-8).map(m => ({ who: m.who, text: m.text }));
+  t.msgs.push({ who: 'you', text });
+  // A plain yes or no to the card that is showing never needs the AI: it is done at once
+  if (t.pending) {
+    const plain = talkPlain(text);
+    if (TALK_YES.test(plain)) { talkSave(); return; }
+    if (TALK_NO.test(plain)) { talkNo(); return; }
+  }
+  t.saved = null;
+  t.busy = true; talkPaint();
+  const n = now();
+  let res = null, fail = '';
+  try {
+    res = await api('/api/talk', { method: 'POST', body: { text, ctx: T.contextText(state, n), history, pending: t.pending ? t.pending.raw : null } });
+  } catch (err) {
+    const code = String(err && err.message).replace('api ', '');
+    fail = code === '429' ? 'I have done all I can for today. I am back tomorrow, and everything still works by hand.'
+      : code === '503' ? 'This is not switched on for this copy of dosis yet.'
+      : 'I could not reach the server. Check your connection and try again.';
+  }
+  if (ui.talk !== t || t.turn !== turn) return;
+  t.busy = false;
+  if (!res) { talkSay(fail); talkPaint(); return; }
+  let say = res.say || '';
+  if (res.decision === 'propose') {
+    const c = T.checkActions(state, res.actions, n);
+    if (c.ok.length) t.pending = { raw: res.actions, lines: c.lines };
+    else { t.pending = null; say = c.bad.length ? 'I could not match that to your list. Could you put it another way?' : 'That is already how it is set.'; }
+  } else if (res.decision === 'now') {
+    const c = T.checkActions(state, res.actions, n);
+    if (c.ok.length) talkApply(res.actions);
+    else say = c.bad.length ? 'I could not find that on today\'s list.' : 'That one is already ticked off.';
+  } else if (res.decision === 'confirm' && t.pending) {
+    if (!talkApply(t.pending.raw)) { t.pending = null; say = 'That no longer fits your list, so I left it as it was.'; }
+  } else if (res.decision === 'cancel') {
+    t.pending = null;
+  }
+  talkSay(say || 'Okay.');
+  talkPaint();
+}
+document.addEventListener('submit', ev => {
+  if (!ev.target.matches('[data-talkform]')) return;
+  ev.preventDefault();
+  const t = ui.talk;
+  if (!t || t.busy) return;
+  const text = (t.typed || '').trim();
+  if (!text) return;
+  t.typed = '';
+  const inp = document.querySelector('.talk-in'); if (inp) inp.value = '';
+  talkSend(text.slice(0, 500));
+});
+// Tapping Send, Save, Not now or Undo must not put the keyboard away
+document.addEventListener('mousedown', ev => { if (ui.talk && ev.target.closest && ev.target.closest('.talk-send, .talk-card button')) ev.preventDefault(); });
 
 // ---------- start ----------
 async function start() {
@@ -1442,6 +1618,6 @@ document.addEventListener('visibilitychange', async () => {
   }
   render();
 });
-setInterval(() => { const f = document.activeElement; if (!ui.edit && !ui.sheet && !ui.bp && !ui.calQ && document.visibilityState === 'visible' && !(f && f.tagName === 'INPUT')) render(); }, 30000);
+setInterval(() => { const f = document.activeElement; if (!ui.edit && !ui.sheet && !ui.bp && !ui.talk && !ui.calQ && document.visibilityState === 'visible' && !(f && f.tagName === 'INPUT')) render(); }, 30000);
 
 start();

@@ -11,3 +11,8 @@ database_name = "dosis-data"
 # Every minute: send the reminders that are due.
 [triggers]
 crons = ["* * * * *"]
+
+# Cloudflare's own AI, for the "ask dosis" window. It runs inside Cloudflare's free daily allowance,
+# and dosis stops by itself well before that allowance is used up, so it never costs money.
+[ai]
+binding = "AI"

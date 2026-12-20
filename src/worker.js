@@ -1,7 +1,8 @@
 // dosis · reminder server (Cloudflare Worker + D1)
 import { itemsFor, nowIn, toMin, notifyPrefs } from './logic.js';
 import { makeIcon } from './png.js';
-import { sendPush } from './webpush.js';
+import { sendPush, publicKeyOf } from './webpush.js';
+import { talkApi } from './assistant.js';
 import { ASSETS } from './assets.js';
 
 const KEY_RE = /^[a-f0-9]{64}$/;
@@ -43,11 +44,13 @@ function serveAsset(path) {
 
 async function api(request, env, path) {
   await ensureSchema(env);
-  if (path === '/api/vapid') return json({ key: env.VAPID_PUBLIC });
+  if (path === '/api/vapid') return json({ key: publicKeyOf(env) });
   const key = request.headers.get('X-Dosis-Key') || '';
   if (!KEY_RE.test(key)) return json({ error: 'no key' }, 401);
   const id = await deviceId(key);
   const row = await env.DB.prepare('SELECT state, sub FROM devices WHERE id = ?').bind(id).first();
+
+  if (path === '/api/talk') return talkApi(request, env, path, row);
 
   if (path === '/api/state' && request.method === 'GET') {
     return json({ state: row && row.state ? JSON.parse(row.state) : null, subscribed: !!(row && row.sub) });
@@ -78,7 +81,10 @@ async function api(request, env, path) {
   return json({ error: 'not found' }, 404);
 }
 
-// Runs every minute: send a reminder at the due time, then again after 1, 2 and 3 hours if not done.
+// Runs every minute. At most TWO reminders per time: one at the due time, one an hour later, then it stops.
+// Things due at the same time (morning tablets and the blood pressure check) share ONE reminder.
+// Anything ticked off is never reminded again.
+const ROUNDS = 2;
 async function tick(env) {
   await ensureSchema(env);
   const { results } = await env.DB.prepare('SELECT id, state, sub, sent FROM devices WHERE sub IS NOT NULL AND state IS NOT NULL').all();
@@ -90,29 +96,38 @@ async function tick(env) {
       const now = nowIn(state.settings && state.settings.tz);
       let changed = false;
       const prefs = notifyPrefs(state);
+      const groups = {};
       for (const it of itemsFor(state, now.ymd)) {
         if (it.takenAt) continue;
         if (!prefs[it.kind]) continue;                 // reminders switched off for this kind
         const diff = now.min - toMin(it.eff);
-        if (diff < 0 || diff > 184) continue;
+        if (diff < 0) continue;
         const round = Math.floor(diff / 60);
+        if (round >= ROUNDS) continue;                  // never more than two
         if (diff - round * 60 > 4) continue;            // only in the first few minutes of each hour mark
         const mark = `${now.ymd}|${it.key}|${it.eff}|${round}`;
         if (sent[mark]) continue;
+        const g = groups[it.eff] = groups[it.eff] || { items: [], marks: [] };
+        g.items.push(it); g.marks.push(mark);
+      }
+      let gone = false;
+      for (const [eff, g] of Object.entries(groups)) {
         const status = await sendPush(sub, {
-          title: `Your ${it.eff} reminder`,
+          title: `Your ${eff} reminder`,
           body: 'Open dosis to see it',
-          tag: it.key,
-          silent: !prefs[it.kind + 'Sound'],
-          url: `/?r=${encodeURIComponent(it.key)}&d=${now.ymd}`
+          tag: 'at:' + eff,                              // a second reminder replaces the first instead of stacking
+          silent: !g.items.some(it => prefs[it.kind + 'Sound']),
+          url: `/?r=${encodeURIComponent(g.items[0].key)}&d=${now.ymd}`
         }, env);
         if (status === 404 || status === 410) {
           await env.DB.prepare('UPDATE devices SET sub = NULL WHERE id = ?').bind(row.id).run();
+          gone = true;
           break;
         }
-        sent[mark] = Date.now();
+        for (const m of g.marks) sent[m] = status || 1; // the answer from Apple or Google (201 = delivered), kept so a failure can be seen
         changed = true;
       }
+      if (gone) continue;
       if (changed) {
         for (const k of Object.keys(sent)) if (!k.startsWith(now.ymd)) delete sent[k];
         await env.DB.prepare('UPDATE devices SET sent = ? WHERE id = ?').bind(JSON.stringify(sent), row.id).run();

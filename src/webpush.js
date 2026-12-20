@@ -65,10 +65,20 @@ export async function vapidHeader(endpoint, vapidPublic, vapidPrivateJwk, subjec
   return `vapid t=${head}.${body}.${bytesToB64u(sig)}, k=${vapidPublic}`;
 }
 
+// The public half of the reminder key. It is worked out from the private key, so it can never go missing
+// when the app is put live again (a missing public key makes every reminder fail silently).
+export function publicKeyOf(env) {
+  if (env.VAPID_PUBLIC) return env.VAPID_PUBLIC;
+  try {
+    const j = JSON.parse(env.VAPID_PRIVATE);
+    return bytesToB64u(concat(new Uint8Array([4]), b64uToBytes(j.x), b64uToBytes(j.y)));
+  } catch (_) { return undefined; }
+}
+
 // Returns the HTTP status from the push service (201 = delivered to Apple/Google/Mozilla)
 export async function sendPush(subscription, payload, env) {
   const body = await encryptPayload(subscription, JSON.stringify(payload));
-  const auth = await vapidHeader(subscription.endpoint, env.VAPID_PUBLIC, JSON.parse(env.VAPID_PRIVATE), 'mailto:' + (env.CONTACT_EMAIL || 'reminders@example.com'));
+  const auth = await vapidHeader(subscription.endpoint, publicKeyOf(env), JSON.parse(env.VAPID_PRIVATE), 'mailto:' + (env.CONTACT_EMAIL || 'reminders@example.com'));
   const res = await fetch(subscription.endpoint, {
     method: 'POST',
     headers: {

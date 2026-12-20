@@ -341,3 +341,56 @@ button.grow { width: 100%; border-left: none; border-right: none; border-top: no
 .chart-keys .key { display: inline-flex; align-items: center; gap: 6px; }
 .chart-keys .key i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; }
 .chart-keys .key i.line-key { width: 16px; height: 0; border-radius: 0; border-top: 1.5px dashed #C8F031; }
+
+
+.head-r { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.ai-btn { width: 40px; height: 40px; margin: -10px -9px -10px 0; border: none; background: transparent; padding: 0; display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--ink); }
+.ai-btn:active { opacity: .5; }
+
+
+.hero-rows { display: flex; flex-direction: column; margin-bottom: -6px; }
+.hero-row { display: flex; align-items: center; gap: 16px; min-height: 58px; border-top: 1px solid var(--graphite); }
+.hero-row .circ { width: 80px; justify-content: center; }
+.hero-rows.narrow .circ { width: 56px; }
+.hero-row .row-title { font-size: 17px; color: #FFF; }
+.hero-row .row-sub, .hero-row .row-time { color: var(--dim); }
+.hero-row .dot-empty { border-color: #4A4A52; }
+.hero-row .check { background: var(--graphite); }
+
+
+.sheet.talk { height: min(74vh, 600px); height: min(74dvh, 600px); max-height: calc(100% - 12px); padding-bottom: calc(var(--bottom) + 14px); }
+.talk-log { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 12px; padding: 0 0 14px; }
+.talk-msg { margin: 0; font-size: 17px; line-height: 1.4; max-width: 88%; overflow-wrap: anywhere; }
+.talk-msg.dosis { align-self: flex-start; font-weight: 600; letter-spacing: -.01em; }
+.talk-msg.you { align-self: flex-end; background: var(--paper); padding: 9px 15px; border-radius: 19px; }
+.talk-hints { margin-top: 6px; }
+.talk-hints p { margin: 0; font-size: 15px; line-height: 1.75; color: var(--grey2); }
+.talk-hints p:first-child { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--grey); margin-bottom: 2px; }
+.talk-card { margin-bottom: 12px; gap: 14px; border-radius: 24px; }
+.talk-line { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.talk-line .l { display: flex; flex-direction: column; min-width: 0; }
+.talk-line .t { font-size: 17px; font-weight: 600; }
+.talk-line .s { font-size: 13px; color: var(--dim); }
+.talk-line .r { flex-shrink: 0; max-width: 62%; text-align: right; font-size: 16px; font-variant-numeric: tabular-nums; }
+.talk-line.wide { flex-direction: column; align-items: stretch; gap: 4px; }
+.talk-line.wide .r { max-width: none; text-align: left; }
+.talk-line.wide .from { display: block; }
+.talk-line.wide .arrow { margin-left: 0; }
+.talk-line .from { color: var(--dim); }
+.talk-line .arrow { color: var(--dim); margin: 0 7px; }
+.talk-line .to { color: var(--lime); font-weight: 600; }
+.talk-card .btn { height: 46px; font-size: 16px; }
+.talk-card .btn.dark { flex: 1; }
+.talk-done { display: flex; align-items: center; justify-content: space-between; }
+.talk-done .ok { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 600; color: var(--lime); }
+.talk-done button { border: none; background: transparent; padding: 6px 0 6px 12px; font-size: 15px; font-weight: 500; color: var(--dim); }
+.talk-bar { display: flex; align-items: center; gap: 10px; margin: 0; }
+.talk-in { flex: 1; min-width: 0; height: 52px; border: none; border-radius: 26px; background: var(--paper); padding: 0 20px; font-size: 17px; color: var(--ink); outline: none; -webkit-appearance: none; appearance: none; }
+.talk-in::placeholder { color: var(--grey2); }
+.talk-send { width: 52px; height: 52px; border-radius: 26px; border: none; padding: 0; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--ink); color: #FFF; }
+.talk-send:active { opacity: .7; }
+.talk-dots { display: flex; gap: 4px; }
+.talk-dots i { width: 5px; height: 5px; border-radius: 3px; background: #FFF; animation: talkdot 1s ease-in-out infinite; }
+.talk-dots i:nth-child(2) { animation-delay: .15s; }
+.talk-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes talkdot { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }

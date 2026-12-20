@@ -10,7 +10,7 @@ for (const f of fs.readdirSync('public')) {
   if (f.endsWith('.css')) body = cssStrip(body);
   files['public/' + f] = body;
 }
-for (const f of ['worker.js', 'webpush.js', 'png.js']) files['src/' + f] = fs.readFileSync('src/' + f, 'utf8');
+for (const f of ['worker.js', 'webpush.js', 'png.js', 'assistant.js']) files['src/' + f] = fs.readFileSync('src/' + f, 'utf8');
 files['public/logic.js'] = fs.readFileSync('src/logic.js', 'utf8');
 files['src/logic.js'] = files['public/logic.js'];
 for (const [k, v] of Object.entries(files)) {
@@ -19,7 +19,7 @@ for (const [k, v] of Object.entries(files)) {
 // local copies for testing
 const assets = {};
 for (const [k, v] of Object.entries(files)) if (k.startsWith('public/')) assets['/' + k.slice(7)] = { type: types[path.extname(k)], body: v };
-for (const f of ['worker.js', 'webpush.js', 'png.js', 'logic.js']) fs.writeFileSync(path.join(out, f), files['src/' + f]);
+for (const f of ['worker.js', 'webpush.js', 'png.js', 'logic.js', 'assistant.js']) fs.writeFileSync(path.join(out, f), files['src/' + f]);
 fs.writeFileSync(path.join(out, 'assets.js'), 'export const ASSETS = ' + JSON.stringify(assets) + ';\n');
 const manifest = Object.fromEntries(Object.entries(files).map(([k, v]) => [k, crypto.createHash('sha256').update(v, 'utf8').digest('hex')]));
 fs.writeFileSync('dist/files.json', JSON.stringify(files));
