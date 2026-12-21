@@ -56,7 +56,7 @@ input { font-family: inherit; }
 .item:last-child { border-bottom: none; }
 .row-btn { width: 100%; min-height: 64px; border: none; background: transparent; padding: 0; display: flex; align-items: center; gap: 14px; text-align: left; }
 .row-text { flex: 1; display: flex; flex-direction: column; }
-.row-title { font-size: 17px; font-weight: 600; }
+.row-title { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
 .row-sub { font-size: 13px; color: var(--grey); }
 .row-time { font-size: 15px; color: var(--grey); font-variant-numeric: tabular-nums; }
 .item .fold-list { padding: 0 0 10px 50px; }
@@ -88,7 +88,7 @@ button.grow { width: 100%; border-left: none; border-right: none; border-top: no
 .page { position: fixed; inset: 0; background: #FFF; z-index: 20; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .page .screen { padding-bottom: calc(var(--bottom) + 40px); padding-top: calc(var(--top) + 12px); gap: 22px; }
 .nav { height: 44px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; }
-.nav button { border: none; background: transparent; font-size: 17px; padding: 0; }
+.nav button { border: none; background: transparent; font-size: 17px; padding: 0; height: 44px; }   /* (20 Dec) the whole bar height is tappable */
 .nav .l { justify-self: start; }
 .nav .c { justify-self: center; font-weight: 600; white-space: nowrap; }
 .nav .r { justify-self: end; font-weight: 600; }
@@ -200,6 +200,7 @@ button.grow { width: 100%; border-left: none; border-right: none; border-top: no
 .screen.front { gap: 14px; min-height: 100vh; min-height: 100dvh; }
 .front-body { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }   
 .screen.front .row-btn { min-height: 56px; }
+@media (min-height: 1000px) { .front-body { justify-content: flex-start; gap: 32px; } }   /* (20 Dec) iPad: no big empty gaps, the phone keeps its spread */
 .ring { width: 80px; height: 80px; flex-shrink: 0; }
 .ring svg { width: 80px; height: 80px; }
 .ring .num { font-size: 20px; }
@@ -213,6 +214,7 @@ button.grow { width: 100%; border-left: none; border-right: none; border-top: no
 
 
 .circ { display: flex; border: none; background: transparent; padding: 0; flex-shrink: 0; }
+.circ { position: relative; } .circ::after { content: ''; position: absolute; inset: -4px; }   /* (20 Dec) 44 px to tap, same look */
 .row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; border: none; background: transparent; padding: 0; text-align: left; color: inherit; align-self: stretch; }
 
 
@@ -365,6 +367,7 @@ button.grow { width: 100%; border-left: none; border-right: none; border-top: no
 .talk-msg.you { align-self: flex-end; background: var(--paper); padding: 9px 15px; border-radius: 19px; }
 .talk-hints { margin-top: 6px; }
 .talk-hints p { margin: 0; font-size: 15px; line-height: 1.75; color: var(--grey2); }
+.talk-hints .talk-ex { display: block; border: none; background: transparent; padding: 0; margin: 0; font: inherit; font-size: 15px; line-height: 1.75; color: var(--grey2); text-align: left; cursor: pointer; }
 .talk-hints p:first-child { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--grey); margin-bottom: 2px; }
 .talk-card { margin-bottom: 12px; gap: 14px; border-radius: 24px; }
 .talk-line { display: flex; align-items: center; justify-content: space-between; gap: 14px; }

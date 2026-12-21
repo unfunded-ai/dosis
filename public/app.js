@@ -239,7 +239,7 @@ function todayPillsCard() {
   const items = L.itemsFor(state, today()).filter(i => i.kind === 'pill');
   if (!items.length) return '';
   const rows = items.map(i => `<div class="item"><div class="row-btn">${circ(i)}<button class="row-main" data-act="tab" data-tab="pill">
-      <span class="row-text"><span class="row-title">${esc(i.name)}</span><span class="row-sub">${i.pills.length} ${i.pills.length === 1 ? 'tablet' : 'tablets'}${i.takenAt ? ' · taken ' + i.takenAt : ''}</span></span>
+      <span class="row-text"><span class="row-title">${esc(i.name)}</span><span class="row-sub">${medCount(i.pills.length)}${i.takenAt ? ' · taken ' + i.takenAt : ''}</span></span>
       <span class="row-time">${i.eff}</span></button></div></div>`).join('');
   return `<div class="list"><p class="label">Today's tablets</p>${rows}</div>`;
 }
@@ -248,9 +248,11 @@ function todayPillsCard() {
 function emptyHero(text, sub, cta) {
   return `<div class="hero slim"><div class="slim-row">${brandMark(56)}<div><p class="name">${text}</p><p class="sub">${sub}</p></div></div>${cta ? `<button class="btn lime" style="width:100%" data-act="tab" data-tab="set">${cta}</button>` : ''}</div>`;
 }
-function doneHero(text, rows = '') {
-  return `<div class="hero slim"><div class="slim-row">${brandMark(56, true)}<div><p class="name">${text}</p><p class="sub">Nothing left today</p></div></div>${rows}</div>`;
+function doneHero(text, rows = '', sub) {
+  return `<div class="hero slim"><div class="slim-row">${brandMark(56, true)}<div><p class="name">${text}</p><p class="sub">${sub || 'Nothing left today'}</p></div></div>${rows}</div>`;
 }
+// (19 Dec) "All done" only when nothing at all is left today; otherwise it names what is done and what is still to come
+function leftToday(kind) { return L.itemsFor(state, now().ymd).filter(i => i.kind === kind && !i.takenAt).length; }
 // Today's other injections, inside the black card: waiting ones first, then the ones already taken
 function heroRows(list, narrow) {
   if (!list.length) return '';
@@ -267,14 +269,12 @@ function viewInjections() {
   let hero;
   if (!state.injections.length) hero = emptyHero('No injections yet', 'Add them in Settings', 'Go to Settings');
   else if (!items.length) { const nx = nextInjection(); hero = emptyHero('No injections today', nx ? `Next: ${esc(nx.item.name)} · ${L.daysBetween(n.ymd, nx.ymd) === 1 ? 'tomorrow' : fmtShortDate(nx.ymd)} ${nx.item.eff}` : 'A free day'); }
-  else if (!pending.length) hero = doneHero('All done for today', heroRows(taken, true));
+  else if (!pending.length) { const p = leftToday('pill'); hero = p ? doneHero('Injections done for today', heroRows(taken, true), 'Tablets still to come') : doneHero('All done for today', heroRows(taken, true)); }
   else {
     const next = pending[0];
     const mins = L.toMin(next.eff) - n.min;
     let num, unit, fill;
-    if (mins <= 0) { num = 'Now'; unit = "it's time"; fill = 1; }
-    else if (mins < 60) { num = String(mins); unit = mins === 1 ? 'minute to go' : 'minutes to go'; fill = 1 - mins / 720; }
-    else { num = `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`; unit = 'hours to go'; fill = 1 - mins / 720; }
+    ({ num, unit, fill } = countdown(mins));
     hero = `<div class="hero slim"><div class="slim-row">${ring(Math.max(fill, 0.03), num, unit)}
       <button class="slim-text" data-act="edit-inj" data-id="${next.id}" aria-label="Change dose"><p class="name">${esc(next.name)}</p><p class="sub">${esc(next.detail)} · ${next.eff}</p></button>
       <button class="btn lime slim-btn" data-act="take" data-key="${next.key}">Log it</button></div>
@@ -287,6 +287,16 @@ function viewInjections() {
   </div></div>`;
 }
 
+// (20 Dec) the ring: time to go, "Now" for the first 15 minutes, then how late it is
+function countdown(mins) {
+  const hm = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+  if (mins > 0) return mins < 60 ? { num: String(mins), unit: mins === 1 ? 'minute to go' : 'minutes to go', fill: 1 - mins / 720 } : { num: hm(mins), unit: 'hours to go', fill: 1 - mins / 720 };
+  const late = -mins;
+  if (late < 15) return { num: 'Now', unit: "it's time", fill: 1 };
+  return late < 60 ? { num: String(late), unit: 'minutes late', fill: 1 } : { num: hm(late), unit: 'hours late', fill: 1 };
+}
+// (19 Dec) a moment of the day counts medicines, not pills: "2 capsules of Omega-3" is one medicine
+function medCount(n) { return `${n} ${n === 1 ? 'medicine' : 'medicines'}`; }
 function pillLines(pills, ymd) {
   const t = ymd || today();
   return pills.map(p => { const c = L.courseInfo(p, t); const left = c && !c.done && !c.notStarted ? leftText(c) : ''; return `<div class="pill-line">${I.pill('currentColor')}<span>${esc(p.name)}</span><span class="amt">${esc(p.amount || '')}${p.amount && left ? ' · ' : ''}${left}</span></div>`; }).join('');
@@ -298,16 +308,15 @@ function viewPills() {
   const pending = items.filter(i => !i.takenAt);
   let hero;
   if (!state.pills.length) hero = emptyHero('No tablets yet', 'Add them in Settings', 'Go to Settings');
-  else if (!pending.length) hero = doneHero('All done for today');
+  else if (!pending.length) { const j = leftToday('inj'); hero = j ? doneHero('Tablets done for today', '', `${j === 1 ? 'An injection' : j + ' injections'} still to come`) : doneHero('All done for today'); }
   else {
     const next = pending[0];
     const mins = L.toMin(next.eff) - n.min;
     let num, unit, fill;
-    if (mins <= 0) { num = 'Now'; unit = "it's time"; fill = 1; }
-    else if (mins < 60) { num = String(mins); unit = mins === 1 ? 'minute to go' : 'minutes to go'; fill = 1 - mins / 720; }
-    else { num = `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`; unit = 'hours to go'; fill = 1 - mins / 720; }
+    ({ num, unit, fill } = countdown(mins));
     hero = `<div class="hero slim"><div class="slim-row">${ring(Math.max(fill, 0.03), num, unit)}
-      <div class="slim-text"><p class="name">${esc(next.name)}</p><p class="sub">${next.pills.length} ${next.pills.length === 1 ? 'tablet' : 'tablets'} · ${next.eff}</p></div></div>
+      <div class="slim-text"><p class="name">${esc(next.name.replace(/ tablets$/, ''))}</p><p class="sub">${medCount(next.pills.length)} · ${next.eff}</p></div>
+      <button class="btn lime slim-btn" data-act="take" data-key="${next.key}">Log it</button></div>
     </div>`;
   }
   // Every moment of the day, ticked or not, in time order
@@ -627,7 +636,7 @@ function viewHealth() {
   const line = r => isW
     ? { big: `${r.weight} ${r.unit || 'lb'}`, small: (() => { const b = L.bmi(r.weight, r.unit || 'lb', state.settings.heightIn); return b ? ` · BMI ${b.v} ${b.label}` : ''; })() }
     : { big: `${r.sys}/${r.dia}${r.pulse ? ' · pulse ' + r.pulse : ''}`, small: ' · ' + L.bpCategory(r.sys, r.dia) };
-  const rows = list.map(r => { const l = line(r); return `<div class="grow" style="min-height:60px"><span class="main"><span style="font-weight:600">${esc(l.big)}</span><small>${esc(fmtShortDate(r.date))} · ${r.time}${esc(l.small)}</small></span><button class="hl-del" data-act="bp-del" data-id="${r.id}" data-kind="${kind}" aria-label="Delete this reading">Delete</button></div>`; }).join('');
+  const rows = list.map(r => { const l = line(r); return `<div class="grow" style="min-height:60px"><span class="main"><span style="font-weight:600">${esc(l.big)}</span><small>${esc(fmtShortDate(r.date))} · ${r.time}${esc(l.small)}</small></span><button class="hl-del" data-act="bp-del" data-id="${r.id}" data-kind="${kind}" aria-label="Delete this reading">${armLabel('bp-del', r.id, 'Delete')}</button></div>`; }).join('');
   return `<div class="page"><div class="screen">
     <div class="nav"><button class="l" data-act="health-close">Done</button><span class="c">${isW ? 'Weight' : 'Blood pressure'}</span><button class="r" data-act="bp-open" data-mode="${kind}" data-ymd="${today()}">Add</button></div>
     ${list.length ? healthChart(kind) : '<p class="note">No readings yet. Tap Add to log your first one.</p>'}
@@ -685,7 +694,7 @@ function viewCalendar() {
     const open = ui.open.has('cal:' + i.key);
     const taken = i.takenAt ? (i.takenAt === 'done' ? 'taken' : 'taken ' + i.takenAt) : '';
     const rd = i.kind === 'bp' ? readingOn(sel) : null;
-    const sub = i.kind === 'inj' ? esc(i.detail) : i.kind === 'bp' ? (rd ? esc(readingText(rd)) : 'Weekly check') : `${i.pills.length} ${i.pills.length === 1 ? 'tablet' : 'tablets'}`;
+    const sub = i.kind === 'inj' ? esc(i.detail) : i.kind === 'bp' ? (rd ? esc(readingText(rd)) : 'Weekly check') : `${medCount(i.pills.length)}`;
     const status = taken ? ' · ' + taken : (past && tracked && (sel < t || L.toMin(i.eff) < now().min) ? ' · not taken' : '');
     const mark = i.takenAt ? `<span class="check">${I.check()}</span>` : '<span class="dot-empty"></span>';
     const markBtn = past && tracked ? `<button data-act="cal-toggle" data-key="${i.key}" data-ymd="${sel}" aria-label="${i.takenAt ? 'Mark as not taken' : 'Mark as taken'}" style="display:flex;border:none;background:transparent;padding:0;flex-shrink:0">${mark}</button>` : `<span style="display:flex;opacity:.35;flex-shrink:0">${mark}</span>`;
@@ -802,13 +811,13 @@ function viewEditInj() {
     <div class="group">
       <label class="grow"><span>Where</span><input class="text-in" data-field="site" value="${esc(d.site || '')}" placeholder="e.g. glute" autocomplete="off"></label>
       <label class="grow"><span>Time</span><input class="time-in" type="time" value="${d.time}" data-field="time"></label>
-      <div class="grow"><span>Repeats</span><span class="seg small"><button class="${r.type === 'weekly' ? 'on' : ''}" data-act="rep" data-t="weekly">Weekdays</button><button class="${r.type === 'every' ? 'on' : ''}" data-act="rep" data-t="every">Every few days</button></span></div>
+      <div class="grow"><span>Repeats</span><span class="seg small"><button class="${r.type === 'weekly' ? 'on' : ''}" data-act="rep" data-t="weekly">Pick days</button><button class="${r.type === 'every' ? 'on' : ''}" data-act="rep" data-t="every">Every few days</button></span></div>
       ${repeatRow}
     </div>
     ${courseRow(d)}
     ${last ? `<p class="note">Last change: ${esc(last.from)} to ${esc(last.to)} on ${esc(fmtShortDate(last.date))}</p>` : ''}
     ${activeRow(d)}
-    ${e.isNew ? '' : `<button class="danger" data-act="del-inj">Delete this injection</button>`}
+    ${e.isNew ? '' : `<button class="danger" data-act="del-inj">${armLabel('del-inj', '', 'Delete this injection')}</button>`}
   </div></div>`;
 }
 
@@ -840,7 +849,7 @@ function viewEditPill() {
     <p class="note">${['Once a day', 'Twice a day', 'Three times a day', 'Four times a day'][d.moments.length - 1]}, together with your other tablets at those times</p>
     ${courseRow(d)}
     ${activeRow(d)}
-    ${e.isNew ? '' : `<button class="danger" data-act="del-pill">Delete this tablet</button>`}
+    ${e.isNew ? '' : `<button class="danger" data-act="del-pill">${armLabel('del-pill', '', 'Delete this tablet')}</button>`}
   </div></div>`;
 }
 
@@ -1112,7 +1121,8 @@ function startEditPill(id) {
 
 function saveInj() {
   const e = ui.edit, d = e.draft;
-  d.name = (d.name || '').trim() || 'Injection';
+  d.name = (d.name || '').trim();
+  if (!d.name) { toast('Type the name first'); const f = document.querySelector('[data-field="name"]'); if (f) f.focus(); return false; }
   if (d.repeat.type === 'weekly' && !d.repeat.days.length) { toast('Pick at least one day'); return false; }
   if (e.orig && (e.orig.amount !== d.amount || e.orig.unit !== d.unit)) {
     d.history = d.history || [];
@@ -1183,12 +1193,14 @@ document.addEventListener('click', async ev => {
   if ((el.dataset.act === 'close-sheet' || el.dataset.act === 'bp-close' || el.dataset.act === 'talk-close') && ev.target.closest('[data-stop]')) return;
   const a = el.dataset.act;
   const e = ui.edit;
+  if (a !== 'del-inj' && a !== 'del-pill' && a !== 'bp-del') ui.armed = null;   // any other tap disarms a delete
   switch (a) {
     case 'talk': openTalk(); break;
     case 'talk-close': closeTalk(); break;
     case 'talk-save': talkSave(); return;
     case 'talk-no': talkNo(); return;
     case 'talk-undo': talkUndo(); return;
+    case 'talk-ex': { const inp = document.querySelector('.talk-in'); if (inp && ui.talk) { inp.value = ui.talk.typed = el.textContent; inp.focus(); } return; }   // (20 Dec) an example fills the box
     case 'tab': ui.tab = el.dataset.tab; ui.open.clear(); window.scrollTo(0, 0); break;
     case 'fold': { const id = el.dataset.id; ui.open.has(id) ? ui.open.delete(id) : ui.open.add(id); break; }
     case 'take': {
@@ -1286,13 +1298,13 @@ document.addEventListener('click', async ev => {
         state.health.readings = state.health.readings.filter(x => x.sys || x.weight);
         save();
       }
-      else return;
-      break;
+      break;   // (19 Dec) the first tap now redraws too, so the reading shows "Tap again to delete"
     case 'bp-save': {
       const b = ui.bp, num = v => (v === '' || v == null) ? null : Number(v), isW = b.mode === 'w';
       const sys = isW ? null : num(b.sys), dia = isW ? null : num(b.dia), pulse = isW ? null : num(b.pulse), weight = isW ? num(b.weight) : null;
       const hasBp = sys !== null || dia !== null;
-      if (!isW && !(sys >= 60 && sys <= 260 && dia >= 30 && dia <= 160)) { toast('Check systolic and diastolic'); return; }
+      if (!isW && !(Number.isInteger(sys) && Number.isInteger(dia) && sys >= 60 && sys <= 260 && dia >= 30 && dia <= 160 && dia < sys)) { toast(sys !== null && dia !== null && dia >= sys ? 'Systolic must be higher than diastolic' : 'Check systolic and diastolic'); return; }
+      if (!isW && pulse !== null && !(pulse >= 30 && pulse <= 220)) { toast('Pulse should be between 30 and 220'); return; }
       if (isW && !(weight > 20 && weight < 700)) { toast('Check the weight'); return; }
       const n = now();
       state.health = state.health || { readings: [] };
@@ -1317,7 +1329,7 @@ document.addEventListener('click', async ev => {
     case 'cal-toggle': {
       const { key, ymd } = el.dataset;
       const lg = state.log[ymd] = state.log[ymd] || {};
-      if (lg[key]) { delete lg[key]; save(); if (ymd === today()) toast('Unchecked'); }
+      if (lg[key]) { delete lg[key]; save(); if (ymd === today()) toast('Marked as not taken'); }
       else markTaken(key, ymd);
       break;
     }
@@ -1362,11 +1374,15 @@ document.addEventListener('touchend', () => {
 });
 
 // Deleting asks for a second tap on the same button
+// (19 Dec) the screen is redrawn after every tap, so which button is armed is kept in ui.armed, not on the button
+function armKey(el) { return el.dataset.act + '|' + (el.dataset.id || ''); }
+function armLabel(act, id, label) { return ui.armed === act + '|' + (id || '') ? 'Tap again to delete' : label; }
 function confirmDelete(el) {
-  if (el.dataset.armed) return true;
-  el.dataset.armed = '1';
-  el.textContent = 'Tap again to delete';
-  setTimeout(() => { if (el.isConnected) { delete el.dataset.armed; el.textContent = el.dataset.act === 'del-inj' ? 'Delete this injection' : el.dataset.act === 'bp-del' ? 'Delete' : 'Delete this tablet'; } }, 3000);
+  const k = armKey(el);
+  if (ui.armed === k) { ui.armed = null; return true; }
+  ui.armed = k;
+  clearTimeout(confirmDelete.t);
+  confirmDelete.t = setTimeout(() => { if (ui.armed === k) { ui.armed = null; render(); } }, 3000);
   return false;
 }
 
@@ -1419,7 +1435,7 @@ function talkLines(lines) {
 }
 function talkLog() {
   const t = ui.talk;
-  const hints = t.msgs.length === 1 ? `<div class="talk-hints"><p>You can type things like</p><p>I weighed 180 this morning</p><p>Move my Monday injection to Tuesday</p><p>What do I take at dinner?</p></div>` : '';
+  const hints = t.msgs.length === 1 ? `<div class="talk-hints"><p>You can type things like</p>${['I weighed 180 this morning', 'Move my Monday injection to Tuesday', 'What do I take at dinner?'].map(x => `<button type="button" class="talk-ex" data-act="talk-ex">${x}</button>`).join('')}</div>` : '';
   return t.msgs.map(m => `<p class="talk-msg ${m.who}">${esc(m.text)}</p>`).join('') + hints;
 }
 function talkCard() {

@@ -151,8 +151,8 @@ export function bmi(weight, unit, heightIn) {
   if (!weight || !heightIn) return null;
   const kg = unit === 'kg' ? weight : weight / 2.20462;
   const m = heightIn * 0.0254;
-  const v = Math.round(kg / (m * m) * 10) / 10;
-  const label = v < 18.5 ? 'Low' : v < 25 ? 'Healthy' : v < 30 ? 'High' : 'Very high';
+  const raw = kg / (m * m), v = Math.round(raw * 10) / 10;
+  const label = raw < 18.5 ? 'Low' : raw < 25 ? 'Healthy' : raw < 30 ? 'High' : 'Very high';   // (20 Dec) judged before rounding, so it agrees with the healthy band
   return { v, label };
 }
 
