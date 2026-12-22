@@ -105,6 +105,16 @@ export function notifyPrefs(state) {
   return { inj: on(n.inj), injSound: on(n.injSound), pill: on(n.pill), pillSound: on(n.pillSound), bp: on(n.bp), bpSound: on(n.bpSound) };
 }
 
+// Backup reminder: every two weeks, counted from the last saved backup (or from the day the reminder started)
+export const BACKUP_TIME = '10:00';
+export function backupDue(state, ymd) {
+  const s = state.settings || {};
+  const from = s.lastBackup || s.backupFrom;
+  if (!from || ymd < from) return false;
+  const d = daysBetween(from, ymd);
+  return s.lastBackup ? d >= 14 && d % 14 === 0 : d % 14 === 0;
+}
+
 export function fmtAmount(inj) {
   if (inj.unit === 'units') return `${Number(inj.amount) || 0} units`;
   return `${(Number(inj.amount) || 0).toFixed(2)} ml`;

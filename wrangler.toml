@@ -1,8 +1,12 @@
 # Dosis · Cloudflare Worker settings. The database is created for you on the first deploy.
-# Before the first deploy: run `node tools/build2.mjs` (makes dist/modules), and `node tools/keys.mjs` for your own reminder keys.
+# The app builds itself before every deploy (see [build] below), and makes its own reminder keys the first time it runs.
 name = "dosis"
 main = "dist/modules/worker.js"
 compatibility_date = "2025-09-01"
+
+# Makes dist/modules from src and public before each deploy, so the one-button install needs no computer.
+[build]
+command = "node tools/build2.mjs"
 
 [[d1_databases]]
 binding = "DB"

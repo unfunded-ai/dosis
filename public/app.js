@@ -43,7 +43,7 @@ async function api(path, opts = {}) {
 // ---------- state ----------
 let state = null;
 let subscribed = false;
-const ui = { info: null, lab: null, tab: 'inj', open: new Set(), edit: null, sheet: null, calMonth: null, calSel: null, calQ: '', health: false, doctor: false, bp: null, bpRange: 1, wRange: 1, talk: null };
+const ui = { info: null, lab: null, tab: 'inj', day: null, restore: null, open: new Set(), edit: null, sheet: null, calMonth: null, calSel: null, calQ: '', health: false, doctor: false, bp: null, bpRange: 1, wRange: 1, talk: null };
 
 function loadCached() {
   try { const s = JSON.parse(localStorage.getItem('dosis.state') || 'null'); if (s && s.settings) return s; } catch (_) {}
@@ -158,8 +158,20 @@ function brandMark(px, check) {
   const tick = check ? '<path d="M41.5 50.5l6 6 11-12" fill="none" stroke="#C8F031" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>' : '';
   return `<svg width="${px}" height="${px}" viewBox="22 22 56 56" aria-hidden="true" style="display:block"><circle cx="50" cy="50" r="25" fill="none" stroke="#FFFFFF" stroke-width="4.8"/><circle cx="67.7" cy="32.3" r="8.2" fill="#0B0B0F"/><circle cx="67.7" cy="32.3" r="5.6" fill="#C8F031"/>${tick}</svg>`;
 }
-function header(title, date = true) {
-  return `<div class="head"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px">${wordmark(26)}<div class="head-r">${date ? `<p class="eyebrow">${esc(fmtLongDate(today()))}</p>` : ''}<button class="ai-btn" data-act="talk" aria-label="Ask dosis to change something">${I.ai()}</button></div></div><h1 class="title" style="margin-top:32px">${title}</h1></div>`;
+function header(title, date = true, ymd) {
+  const d = ymd || today(), other = d !== today();
+  const h1 = other ? `<div class="title-row"><h1 class="title">${title}</h1><button class="cal-today" data-act="day-today">Today</button></div>` : `<h1 class="title" style="margin-top:32px">${title}</h1>`;
+  return `<div class="head"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px">${wordmark(26)}<div class="head-r">${date ? `<p class="eyebrow">${esc(fmtLongDate(d))}</p>` : ''}<button class="ai-btn" data-act="talk" aria-label="Ask dosis to change something">${I.ai()}</button></div></div>${h1}</div>`;
+}
+
+// ---------- other days: swipe left for the next day, right for the day before (front page and Tablets) ----------
+const DAYS_AHEAD = 365;
+function viewDay() { const t = today(); return ui.day && ui.day !== t ? ui.day : t; }
+function firstDay() { const t = today(); return state.since && state.since < t ? state.since : t; }
+function dayWord(ymd) { return relDay(ymd) || ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][L.weekdayOf(ymd)]; }
+function takenText(i, ymd) {
+  if (i.takenAt) return i.takenAt === 'done' ? ' · taken' : ' · taken ' + i.takenAt;
+  return ymd < today() ? ' · not taken' : '';
 }
 
 function todayCheckCard() {
@@ -232,16 +244,19 @@ function bmiBadge(w) {
 
 // The round tick: tap to mark as taken, tap again to undo a mistake
 function circ(i, ymd) {
+  if (ymd && ymd > today()) return `<span class="circ" style="opacity:.35" aria-hidden="true"><span class="dot-empty"></span></span>`;
   return `<button class="circ" data-act="cal-toggle" data-key="${i.key}" data-ymd="${ymd || today()}" aria-label="${i.takenAt ? 'Mark as not taken' : 'Mark as taken'}">${i.takenAt ? `<span class="check">${I.check()}</span>` : '<span class="dot-empty"></span>'}</button>`;
 }
 
-function todayPillsCard() {
-  const items = L.itemsFor(state, today()).filter(i => i.kind === 'pill');
-  if (!items.length) return '';
-  const rows = items.map(i => `<div class="item"><div class="row-btn">${circ(i)}<button class="row-main" data-act="tab" data-tab="pill">
-      <span class="row-text"><span class="row-title">${esc(i.name)}</span><span class="row-sub">${medCount(i.pills.length)}${i.takenAt ? ' · taken ' + i.takenAt : ''}</span></span>
+function todayPillsCard(ymd) {
+  const t = today(), d = ymd || t;
+  const items = L.itemsFor(state, d).filter(i => i.kind === 'pill');
+  const label = d === t ? "Today's tablets" : `${dayWord(d)}'s tablets`;
+  if (!items.length) return d === t || !state.pills.length ? '' : `<div class="list"><p class="label">${label}</p><p class="note" style="text-align:left;margin:6px 0 0">No tablets this day</p></div>`;
+  const rows = items.map(i => `<div class="item"><div class="row-btn">${circ(i, d)}<button class="row-main" data-act="tab" data-tab="pill">
+      <span class="row-text"><span class="row-title">${esc(i.name)}</span><span class="row-sub">${medCount(i.pills.length)}${d === t ? (i.takenAt ? ' · taken ' + i.takenAt : '') : takenText(i, d)}</span></span>
       <span class="row-time">${i.eff}</span></button></div></div>`).join('');
-  return `<div class="list"><p class="label">Today's tablets</p>${rows}</div>`;
+  return `<div class="list"><p class="label">${label}</p>${rows}</div>`;
 }
 
 // Compact dark card: the logo on the left, the words on the right
@@ -254,15 +269,41 @@ function doneHero(text, rows = '', sub) {
 // (19 Dec) "All done" only when nothing at all is left today; otherwise it names what is done and what is still to come
 function leftToday(kind) { return L.itemsFor(state, now().ymd).filter(i => i.kind === kind && !i.takenAt).length; }
 // Today's other injections, inside the black card: waiting ones first, then the ones already taken
-function heroRows(list, narrow) {
+function heroRows(list, narrow, ymd) {
   if (!list.length) return '';
-  return `<div class="hero-rows${narrow ? ' narrow' : ''}">${list.map(i => `<div class="hero-row">${circ(i)}
-      <span class="row-text"><span class="row-title">${esc(i.name)}</span><span class="row-sub">${esc(i.detail)}${i.takenAt ? ' · taken ' + i.takenAt : ''}</span></span>
+  const d = ymd || today();
+  return `<div class="hero-rows${narrow ? ' narrow' : ''}">${list.map(i => `<div class="hero-row">${circ(i, d)}
+      <span class="row-text"><span class="row-title">${esc(i.name)}</span><span class="row-sub">${esc(i.detail)}${d === today() ? (i.takenAt ? ' · taken ' + i.takenAt : '') : takenText(i, d)}</span></span>
       ${i.takenAt ? '' : `<span class="row-time">${i.eff}</span>`}</div>`).join('')}</div>`;
+}
+
+// The black card for a day other than today
+function otherInjHero(ymd) {
+  const past = ymd < today();
+  const items = L.itemsFor(state, ymd).filter(i => i.kind === 'inj');
+  if (!state.injections.length) return emptyHero('No injections yet', 'Add them in Settings', 'Go to Settings');
+  if (!items.length) {
+    if (past) return emptyHero('No injections', 'Nothing was due this day');
+    const nx = nextInjection(ymd);
+    return emptyHero('No injections', nx ? `Next: ${esc(nx.item.name)} · ${fmtShortDate(nx.ymd)} ${nx.item.eff}` : 'A free day');
+  }
+  if (past) {
+    const missed = items.filter(i => !i.takenAt).length;
+    const name = !missed ? 'All done' : missed === items.length ? 'Not taken' : `${missed} of ${items.length} not taken`;
+    const sub = !missed ? (items.length === 1 ? 'Taken' : 'Every injection taken') : 'Tap the circle to fix it';
+    return `<div class="hero slim"><div class="slim-row">${brandMark(56, !missed)}<div><p class="name">${name}</p><p class="sub">${sub}</p></div></div>${heroRows(items, true, ymd)}</div>`;
+  }
+  if (items.length === 1) { const x = items[0]; return `<div class="hero slim"><div class="slim-row">${brandMark(56)}<div><p class="name">${esc(x.name)}</p><p class="sub">${esc(x.detail)} · ${x.eff}</p></div></div></div>`; }
+  return `<div class="hero slim"><div class="slim-row">${brandMark(56)}<div><p class="name">${items.length} injections</p><p class="sub">Coming up</p></div></div>${heroRows(items, true, ymd)}</div>`;
 }
 
 function viewInjections() {
   const n = now();
+  const day = viewDay();
+  if (day !== n.ymd) return `<div class="screen front days">${header('Injections', true, day)}<div class="front-body day-pane">${otherInjHero(day)}
+    ${todayPillsCard(day)}
+    ${healthTiles()}
+  </div></div>`;
   const items = L.itemsFor(state, n.ymd).filter(i => i.kind === 'inj');
   const pending = items.filter(i => !i.takenAt);
   const taken = items.filter(i => i.takenAt);
@@ -281,7 +322,7 @@ function viewInjections() {
       ${heroRows([...pending.slice(1), ...taken])}
     </div>`;
   }
-  return `<div class="screen front">${header('Injections')}<div class="front-body">${hero}
+  return `<div class="screen front days">${header('Injections')}<div class="front-body day-pane">${hero}
     ${todayPillsCard()}
     ${healthTiles()}
   </div></div>`;
@@ -302,8 +343,36 @@ function pillLines(pills, ymd) {
   return pills.map(p => { const c = L.courseInfo(p, t); const left = c && !c.done && !c.notStarted ? leftText(c) : ''; return `<div class="pill-line">${I.pill('currentColor')}<span>${esc(p.name)}</span><span class="amt">${esc(p.amount || '')}${p.amount && left ? ' · ' : ''}${left}</span></div>`; }).join('');
 }
 
+// The Tablets page for a day other than today
+function otherPillsView(ymd) {
+  const past = ymd < today();
+  const items = L.itemsFor(state, ymd).filter(i => i.kind === 'pill');
+  let hero;
+  if (!state.pills.length) hero = emptyHero('No tablets yet', 'Add them in Settings', 'Go to Settings');
+  else if (!items.length) hero = emptyHero('No tablets', past ? 'Nothing was due this day' : 'Nothing due this day');
+  else if (past) {
+    const missed = items.filter(i => !i.takenAt).length;
+    hero = `<div class="hero slim"><div class="slim-row">${brandMark(56, !missed)}<div><p class="name">${!missed ? 'All taken' : `${missed} of ${items.length} not taken`}</p><p class="sub">${!missed ? 'Every tablet ticked off' : 'Tap a circle below to fix it'}</p></div></div></div>`;
+  } else {
+    const total = items.reduce((s, i) => s + i.pills.length, 0);
+    hero = `<div class="hero slim"><div class="slim-row">${brandMark(56)}<div><p class="name">Coming up</p><p class="sub">${items.length} ${items.length === 1 ? 'time' : 'times'} · ${total} ${total === 1 ? 'tablet' : 'tablets'}</p></div></div></div>`;
+  }
+  const rows = items.map(i => {
+    const open = ui.open.has(i.key);
+    return `<div class="item${open ? ' open' : ''}">
+      <div class="row-btn">${circ(i, ymd)}<button class="row-main" data-act="fold" data-id="${i.key}" aria-expanded="${open}">
+        <span class="row-text"><span class="row-title">${esc(i.name)}</span><span class="row-sub">${i.eff}${takenText(i, ymd)}</span></span>
+        ${I.chev()}
+      </button></div>
+      <div class="fold-list">${pillLines(i.pills, ymd)}</div>
+    </div>`;
+  }).join('');
+  return `<div class="screen days">${header('Tablets', true, ymd)}<div class="day-pane">${hero}${items.length ? `<div class="list"><p class="label">${esc(dayWord(ymd))}</p>${rows}</div>` : ''}</div></div>`;
+}
+
 function viewPills() {
   const n = now();
+  if (viewDay() !== n.ymd) return otherPillsView(viewDay());
   const items = L.itemsFor(state, n.ymd).filter(i => i.kind === 'pill');
   const pending = items.filter(i => !i.takenAt);
   let hero;
@@ -330,10 +399,58 @@ function viewPills() {
       <div class="fold-list">${pillLines(i.pills)}</div>
     </div>`;
   }).join('');
-  return `<div class="screen">${header('Tablets')}${hero}${items.length ? `<div class="list"><p class="label">Today</p>${rows}</div>` : ''}</div>`;
+  return `<div class="screen days">${header('Tablets')}<div class="day-pane">${hero}${items.length ? `<div class="list"><p class="label">Today</p>${rows}</div>` : ''}</div></div>`;
 }
 
 function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+
+// ---------- backup: one file kept somewhere safe (iCloud Drive on an iPhone), so a lost phone loses nothing ----------
+// iPhone and iPad show "Save to Files" in their share sheet; other phones and computers get plain words instead.
+const APPLE_PHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function backupBlock() {
+  const last = state.settings.lastBackup;
+  const due = !last || L.daysBetween(last, today()) >= 14;
+  const r = ui.restore;
+  const ask = r ? `<div class="grow" style="flex-direction:column;align-items:stretch;gap:12px;padding:14px 0"><span>Replace everything on this phone with the backup from ${esc(fmtShortDate(r.savedOn))}?</span><span class="btnrow"><button class="btn outline" data-act="restore-no" style="flex:1">Cancel</button><button class="btn black" data-act="restore-yes" style="flex:1">Restore</button></span></div>` : '';
+  return `<div><p class="label" style="margin-left:4px">Backup</p><div class="group">
+      <button class="grow" data-act="backup-save" style="min-height:60px"><span class="main"><span style="font-weight:600">Save backup</span><small>${last ? 'Last saved ' + esc(fmtShortDate(last)) : 'Not saved yet'}${due ? ' · <b class="due">Due</b>' : ''}</small></span>${I.right()}</button>
+      <label class="grow" style="cursor:pointer"><span>Restore from backup</span>${I.right()}<input type="file" accept=".json,application/json" data-restore style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></label>
+      ${ask}
+    </div><p class="note" style="text-align:left;margin:8px 4px 0">${APPLE_PHONE ? "Tap Save backup, then Save to Files, then pick iCloud Drive and tap Save. It's safe there even if you lose your phone." : "Tap Save backup and keep the file somewhere safe, like Drive or your own email. Then it's there even if you lose your phone."} dosis reminds you every two weeks.</p></div>`;
+}
+async function saveBackup() {
+  const day = today();
+  const text = JSON.stringify({ app: 'dosis', kind: 'backup', version: 1, savedOn: day, state }, null, 1);
+  const name = `dosis-backup-${day}.json`;
+  const file = new File([text], name, { type: 'application/json' });
+  const done = () => { state.settings.lastBackup = day; save(); render(); toast('Backup saved'); };
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); done(); }
+    catch (e) { if (!e || e.name !== 'AbortError') toast('Could not save the backup'); }
+    return;
+  }
+  // computers: a normal download
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  done();
+}
+function readBackup(input) {
+  const f = input.files && input.files[0];
+  input.value = '';
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const b = JSON.parse(rd.result);
+      const st = b && b.app === 'dosis' && b.state;
+      if (!st || !st.settings || !Array.isArray(st.injections) || !Array.isArray(st.pills)) throw new Error('not a backup');
+      ui.restore = { savedOn: b.savedOn || today(), state: st };
+    } catch (_) { ui.restore = null; toast('That file is not a dosis backup'); }
+    render();
+  };
+  rd.readAsText(f);
+}
 
 function viewSettings() {
   const s = state.settings;
@@ -372,6 +489,7 @@ function viewSettings() {
   return `<div class="screen">
     ${header('Settings', false)}
     <div class="group"><button class="grow" data-act="doctor" style="min-height:60px"><span class="doc-ic">${I.check('#C8F031', 14)}</span><span class="main" style="flex:1"><span style="font-weight:600">Show my doctor</span><small>Your medicines on one clear page · the ticked ones below</small></span>${I.right()}</button></div>
+    ${backupBlock()}
     <div><p class="label" style="margin-left:4px">Times</p><div class="group">${timeRow('morning', 'Morning')}${timeRow('noon', 'Noon')}${timeRow('dinner', 'Dinner')}${timeRow('bed', 'Bedtime')}</div></div>
     <div><p class="label" style="margin-left:4px">Injections</p><div class="group">${injRows}<button class="grow add" data-act="new-inj">${I.plus('#0B0B0F', 18)} Add injection</button></div></div>
     <div><p class="label" style="margin-left:4px">Tablets</p><div class="group">${pillRows}<button class="grow add" data-act="new-pill">${I.plus('#0B0B0F', 18)} Add tablet</button></div></div>
@@ -659,10 +777,10 @@ function dayStatus(ymd) {
   if (!items.length) return '';
   return items.every(i => i.takenAt) ? 'done' : 'miss';
 }
-function nextInjection() {
+function nextInjection(after) {
   const n = now();
-  for (let k = 0; k < 120; k++) {
-    const ymd = L.addDays(n.ymd, k);
+  for (let k = after ? 1 : 0; k < 120; k++) {
+    const ymd = L.addDays(after || n.ymd, k);
     const inj = L.itemsFor(state, ymd).filter(i => i.kind === 'inj' && !i.takenAt && (k > 0 || L.toMin(i.eff) >= n.min - 180));
     if (inj.length) return { ymd, item: inj[0] };
   }
@@ -1182,7 +1300,12 @@ function openFromUrl(url) {
     if (r && /^\d{4}-\d{2}-\d{2}$/.test(d || '')) {
       // A tapped reminder opens the front page, which shows everything
       ui.edit = null; ui.sheet = null; ui.health = false; ui.doctor = false; ui.bp = null;
-      ui.tab = 'inj';
+      ui.tab = 'inj'; ui.day = null;
+    }
+    if (u.searchParams.get('b')) {
+      // The backup reminder opens Settings, where Save backup is near the top
+      ui.edit = null; ui.sheet = null; ui.health = false; ui.doctor = false; ui.bp = null; ui.talk = null;
+      ui.tab = 'set'; ui.day = null;
     }
   } catch (_) {}
 }
@@ -1201,7 +1324,26 @@ document.addEventListener('click', async ev => {
     case 'talk-no': talkNo(); return;
     case 'talk-undo': talkUndo(); return;
     case 'talk-ex': { const inp = document.querySelector('.talk-in'); if (inp && ui.talk) { inp.value = ui.talk.typed = el.textContent; inp.focus(); } return; }   // (20 Dec) an example fills the box
-    case 'tab': ui.tab = el.dataset.tab; ui.open.clear(); window.scrollTo(0, 0); break;
+    case 'tab': {
+      const to = el.dataset.tab;
+      // tapping the page you are on, or leaving the day pages, brings you back to today
+      if (to === ui.tab || (to !== 'inj' && to !== 'pill')) ui.day = null;
+      ui.tab = to; ui.open.clear(); window.scrollTo(0, 0); break;
+    }
+    case 'day-today': ui.day = null; ui.open.clear(); window.scrollTo(0, 0); break;
+    case 'backup-save': saveBackup(); return;
+    case 'restore-no': ui.restore = null; break;
+    case 'restore-yes': {
+      const st = ui.restore && ui.restore.state;
+      ui.restore = null;
+      if (!st) break;
+      st.log = st.log || {}; st.later = st.later || {};
+      st.settings.lastBackup = st.settings.lastBackup || today();
+      state = st; save();
+      ui.tab = 'inj'; ui.day = null; ui.open.clear(); window.scrollTo(0, 0);
+      toast('Everything is back');
+      break;
+    }
     case 'fold': { const id = el.dataset.id; ui.open.has(id) ? ui.open.delete(id) : ui.open.add(id); break; }
     case 'take': {
       markTaken(el.dataset.key, el.dataset.ymd);
@@ -1348,6 +1490,61 @@ document.addEventListener('click', async ev => {
   render();
 });
 
+// Swipe left for the next day, right for the day before (front page and Tablets)
+let swipe = null;
+function canSwipeDays() {
+  return (ui.tab === 'inj' || ui.tab === 'pill') && !ui.edit && !ui.sheet && !ui.health && !ui.lab && ui.info === null && !ui.doctor && !ui.bp && !ui.talk;
+}
+function dayAllowed(dir) {
+  const d = L.addDays(viewDay(), dir);
+  return d >= firstDay() && d <= L.addDays(today(), DAYS_AHEAD);
+}
+document.addEventListener('touchstart', ev => {
+  swipe = null;
+  if (!canSwipeDays() || ev.touches.length !== 1) return;
+  // anywhere on the page counts, also the empty space below a short list
+  const pane = ev.target.closest('.screen.days') && document.querySelector('.day-pane');
+  if (!pane || ev.target.closest('input, select, textarea, .head')) return;
+  swipe = { pane, x0: ev.touches[0].clientX, y0: ev.touches[0].clientY, t0: Date.now(), dx: 0, lock: null };
+}, { passive: true });
+document.addEventListener('touchmove', ev => {
+  if (!swipe) return;
+  const dx = ev.touches[0].clientX - swipe.x0, dy = ev.touches[0].clientY - swipe.y0;
+  if (!swipe.lock) {
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+    swipe.lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+    if (swipe.lock === 'y') { swipe = null; return; }
+    swipe.pane.style.transition = 'none';
+  }
+  ev.preventDefault();
+  // at the first or last day it only gives a little, like a rubber band
+  swipe.dx = dayAllowed(dx < 0 ? 1 : -1) ? dx : dx * 0.25;
+  swipe.pane.style.transform = `translateX(${swipe.dx}px)`;
+}, { passive: false });
+function swipeEnd() {
+  if (!swipe || swipe.lock !== 'x') { swipe = null; return; }
+  const { pane, dx, t0 } = swipe; swipe = null;
+  const w = pane.offsetWidth || window.innerWidth, dir = dx < 0 ? 1 : -1;
+  const go = dayAllowed(dir) && (Math.abs(dx) > w * 0.22 || (Math.abs(dx) > 40 && Math.abs(dx) / Math.max(1, Date.now() - t0) > 0.45));
+  if (!go) { pane.style.transition = 'transform .2s ease'; pane.style.transform = ''; return; }
+  pane.style.transition = 'transform .16s ease-in';
+  pane.style.transform = `translateX(${dir > 0 ? -w : w}px)`;
+  setTimeout(() => {
+    const d = L.addDays(viewDay(), dir);
+    ui.day = d === today() ? null : d; ui.open.clear();
+    render(); window.scrollTo(0, 0);
+    const np = document.querySelector('.day-pane');
+    if (!np) return;
+    np.style.transition = 'none';
+    np.style.transform = `translateX(${dir > 0 ? w : -w}px)`;
+    np.getBoundingClientRect();
+    np.style.transition = 'transform .22s ease-out';
+    np.style.transform = '';
+  }, 160);
+}
+document.addEventListener('touchend', swipeEnd);
+document.addEventListener('touchcancel', swipeEnd);
+
 // Swipe a sheet down to close it, like the handle suggests
 let drag = null;
 document.addEventListener('touchstart', ev => {
@@ -1401,6 +1598,7 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', ev => {
   const el = ev.target;
+  if (el.hasAttribute('data-restore')) { readBackup(el); return; }
   if (el.dataset.ht) {
     const sel = document.querySelectorAll('select[data-ht]');
     const ft = Number(sel[0].value), inch = Number(sel[1].value);
@@ -1602,7 +1800,7 @@ async function start() {
   document.addEventListener('click', askOnce, true);
   state = loadCached();
   openFromUrl(location.href);
-  if (params.has('r') || (params.has('k') && isStandalone())) history.replaceState(null, '', '/' + (PREVIEW ? '?preview' : ''));
+  if (params.has('r') || params.has('b') || (params.has('k') && isStandalone())) history.replaceState(null, '', '/' + (PREVIEW ? '?preview' : ''));
   render();
   try {
     const res = await api('/api/state');
@@ -1616,6 +1814,7 @@ async function start() {
   state.log = state.log || {}; state.later = state.later || {};
   state.injections = state.injections || []; state.pills = state.pills || [];
   if (!state.settings.bpFrom) state.settings.bpFrom = today();   // the weekly check starts the day it was added
+  if (!state.settings.backupFrom) { state.settings.backupFrom = today(); save(); }   // the backup reminder counts two weeks from here
   if (!state.since) { const logged = Object.keys(state.log).sort()[0]; state.since = logged && logged < today() ? logged : today(); }
   pruneOld();
   localStorage.setItem('dosis.state', JSON.stringify(state));
@@ -1623,8 +1822,10 @@ async function start() {
   render();
 }
 
+let hiddenAt = 0;
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState !== 'visible') return;
+  if (document.visibilityState !== 'visible') { hiddenAt = Date.now(); return; }
+  if (hiddenAt && Date.now() - hiddenAt > 5 * 60000) ui.day = null;
   if (!ui.edit && saveTimer === null) {
     try {
       const res = await api('/api/state');

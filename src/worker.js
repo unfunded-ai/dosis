@@ -1,5 +1,5 @@
 // dosis · reminder server (Cloudflare Worker + D1)
-import { itemsFor, nowIn, toMin, notifyPrefs } from './logic.js';
+import { itemsFor, nowIn, toMin, notifyPrefs, backupDue, BACKUP_TIME } from './logic.js';
 import { makeIcon } from './png.js';
 import { sendPush, publicKeyOf } from './webpush.js';
 import { talkApi } from './assistant.js';
@@ -17,6 +17,25 @@ async function ensureSchema(env) {
 async function deviceId(key) {
   const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('dosis:' + key));
   return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// The reminder keys. If none were set as secrets, dosis makes its own pair the first time it runs and keeps it
+// in its database, so the one-button install needs no computer. Keys set by hand (the secrets) always win.
+let OWN_KEYS = null;
+async function reminderKeys(env) {
+  if (env.VAPID_PRIVATE) return env;
+  if (OWN_KEYS) return OWN_KEYS;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS config (k TEXT PRIMARY KEY, v TEXT)').run();
+  let row = await env.DB.prepare("SELECT v FROM config WHERE k = 'reminder-key'").first();
+  if (!row) {
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const j = await crypto.subtle.exportKey('jwk', pair.privateKey);
+    const made = JSON.stringify({ kty: j.kty, crv: j.crv, x: j.x, y: j.y, d: j.d });
+    await env.DB.prepare("INSERT OR IGNORE INTO config (k, v) VALUES ('reminder-key', ?)").bind(made).run();
+    row = await env.DB.prepare("SELECT v FROM config WHERE k = 'reminder-key'").first();   // if two phones arrive at once, the first saved pair is the one both use
+  }
+  OWN_KEYS = { VAPID_PRIVATE: row.v, CONTACT_EMAIL: env.CONTACT_EMAIL };
+  return OWN_KEYS;
 }
 
 const ICONS = {};
@@ -44,7 +63,7 @@ function serveAsset(path) {
 
 async function api(request, env, path) {
   await ensureSchema(env);
-  if (path === '/api/vapid') return json({ key: publicKeyOf(env) });
+  if (path === '/api/vapid') return json({ key: publicKeyOf(await reminderKeys(env)) });
   const key = request.headers.get('X-Dosis-Key') || '';
   if (!KEY_RE.test(key)) return json({ error: 'no key' }, 401);
   const id = await deviceId(key);
@@ -75,7 +94,7 @@ async function api(request, env, path) {
   }
   if (path === '/api/test' && request.method === 'POST') {
     if (!row || !row.sub) return json({ error: 'reminders are not turned on' }, 400);
-    const status = await sendPush(JSON.parse(row.sub), { title: 'Your test reminder', body: 'Reminders are working', tag: 'test', url: '/' }, env);
+    const status = await sendPush(JSON.parse(row.sub), { title: 'Your test reminder', body: 'Reminders are working', tag: 'test', url: '/' }, await reminderKeys(env));
     return json({ ok: status < 300, status });
   }
   return json({ error: 'not found' }, 404);
@@ -88,6 +107,7 @@ const ROUNDS = 2;
 async function tick(env) {
   await ensureSchema(env);
   const { results } = await env.DB.prepare('SELECT id, state, sub, sent FROM devices WHERE sub IS NOT NULL AND state IS NOT NULL').all();
+  const keys = await reminderKeys(env);
   for (const row of results || []) {
     try {
       const state = JSON.parse(row.state);
@@ -118,7 +138,7 @@ async function tick(env) {
           tag: 'at:' + eff,                              // a second reminder replaces the first instead of stacking
           silent: !g.items.some(it => prefs[it.kind + 'Sound']),
           url: `/?r=${encodeURIComponent(g.items[0].key)}&d=${now.ymd}`
-        }, env);
+        }, keys);
         if (status === 404 || status === 410) {
           await env.DB.prepare('UPDATE devices SET sub = NULL WHERE id = ?').bind(row.id).run();
           gone = true;
@@ -128,6 +148,24 @@ async function tick(env) {
         changed = true;
       }
       if (gone) continue;
+      // Every two weeks: one reminder to save a backup file (and one more an hour later), with the steps in it
+      if (backupDue(state, now.ymd)) {
+        const diff = now.min - toMin(BACKUP_TIME), round = Math.floor(diff / 60);
+        const mark = `${now.ymd}|backup|${BACKUP_TIME}|${round}`;
+        if (diff >= 0 && round < ROUNDS && diff - round * 60 <= 4 && !sent[mark]) {
+          const apple = /push\.apple\.com\//.test(sub.endpoint || '');   // an iPhone or iPad: name the steps it shows
+          const status = await sendPush(sub, {
+            title: 'Time to save your dosis backup',
+            body: apple ? 'Open dosis, tap Settings, then Save backup. Pick Save to Files, then iCloud Drive, then Save.'
+              : 'Open dosis, tap Settings, then Save backup. Keep the file somewhere safe, like Drive or your own email.',
+            tag: 'backup',
+            url: `/?b=1&d=${now.ymd}`
+          }, keys);
+          if (status === 404 || status === 410) { await env.DB.prepare('UPDATE devices SET sub = NULL WHERE id = ?').bind(row.id).run(); continue; }
+          sent[mark] = status || 1;
+          changed = true;
+        }
+      }
       if (changed) {
         for (const k of Object.keys(sent)) if (!k.startsWith(now.ymd)) delete sent[k];
         await env.DB.prepare('UPDATE devices SET sent = ? WHERE id = ?').bind(JSON.stringify(sent), row.id).run();

@@ -397,3 +397,10 @@ button.grow { width: 100%; border-left: none; border-right: none; border-top: no
 .talk-dots i:nth-child(2) { animation-delay: .15s; }
 .talk-dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes talkdot { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+
+/* other days: swipe left or right on the front page and Tablets */
+.screen.days { overflow-x: clip; touch-action: pan-y; }
+.day-pane { touch-action: pan-y; }
+.screen.days > .day-pane:not(.front-body) { display: flex; flex-direction: column; gap: 22px; }
+.title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 32px; }
+.grow .due { font-weight: 700; color: #FF7A5C; }
