@@ -404,3 +404,5 @@ button.grow { width: 100%; border-left: none; border-right: none; border-top: no
 .screen.days > .day-pane:not(.front-body) { display: flex; flex-direction: column; gap: 22px; }
 .title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 32px; }
 .grow .due { font-weight: 700; color: #FF7A5C; }
+/* Made by unfunded.ai, at the bottom of Settings */
+.credit a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; padding: 12px 4px; margin: 0 -4px; }

@@ -504,7 +504,8 @@ function viewSettings() {
     ${pausedBlock}
     ${healthBlock}
     <div><p class="label" style="margin-left:4px">Reminders</p><div class="group">${rem}</div></div>
-    <p class="note">Your list stays private to this phone.</p>
+    <p class="note" style="text-align:left;margin:0 4px">Your list stays private to this phone.</p>
+    <p class="note credit" style="text-align:left;margin:0 4px"><span>Made by</span> <a href="https://unfunded.ai/" target="_blank" rel="noopener">unfunded.ai</a></p>
   </div>`;
 }
 

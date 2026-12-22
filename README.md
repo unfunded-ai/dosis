@@ -12,7 +12,7 @@ Tablets morning and night, a shot every few days, doses that change, and lab res
 
 **Dosis is a medicine reminder and a health record in one.** It reminds you until each dose is done and keeps a calendar of everything you took. Every blood test becomes a gauge that says normal, watch or act on, with a plain-words summary and your next steps. At the doctor, one page lists everything you take.
 
-No account, no ads, no app store. It lives on your phone's Home Screen and runs on your own free Cloudflare account.
+No account with us, no ads, no app store. It lives on your phone's Home Screen. Take the download and everything you enter stays on your phone, or run your own copy on your own free Cloudflare account.
 
 <table><tr><td align="center" width="25%"><img src="docs/today.webp" alt="Today" width="200"><br><sub>Today at a glance</sub></td><td align="center" width="25%"><img src="docs/calendar.webp" alt="Calendar" width="200"><br><sub>A calendar that remembers</sub></td><td align="center" width="25%"><img src="docs/doctor.webp" alt="For your doctor" width="200"><br><sub>Show my doctor</sub></td></tr></table>
 
@@ -32,19 +32,19 @@ No account, no ads, no app store. It lives on your phone's Home Screen and runs 
 
 Not medical advice. Dosis reminds you and keeps the record. Your doctor decides.
 
-## What you need
+## Two ways to use Dosis
+
+**The download.** Open [unfunded.ai/dosis/app](https://unfunded.ai/dosis/app/) on your phone and add it to your Home Screen. There is nothing to set up. Everything you enter stays on your phone. So that the phone can ring while Dosis is closed, a small reminder bell is told when your reminders are due and whether today's are ticked, never a name, a medicine, a dose or a reading. The download has no Ask dosis. Its files are in [`download/`](download/) and the bell is in [`bell/`](bell/).
+
+**Your own server.** Your own copy on your own free Cloudflare account, with Ask dosis. The rest of this page is about that.
+
+## What your own server needs
 
 - An iPhone or an Android phone
 - A free [Cloudflare](https://dash.cloudflare.com/sign-up) account, where your own copy runs
 - A free [GitHub](https://github.com/signup) account, which holds your copy of the code
 
 **The easy way:** the plain-words guide at [unfunded.ai/dosis/setup](https://unfunded.ai/dosis/setup/). Or let Claude on your computer do it for you: the guide shows how.
-
-## Two ways to use Dosis
-
-**The download.** Open [unfunded.ai/dosis/app](https://unfunded.ai/dosis/app/) on your phone and add it to your Home Screen. There is nothing to set up. Everything you enter stays on your phone. So that the phone can ring while Dosis is closed, a small reminder bell is told when your reminders are due and whether today's are ticked, never a name, a medicine, a dose or a reading. The download has no Ask dosis. Its files are in [`download/`](download/) and the bell is in [`bell/`](bell/).
-
-**Your own server.** Everything below this line: your own copy on your own free Cloudflare account, with Ask dosis.
 
 ## Set it up
 
@@ -92,11 +92,11 @@ Your medicines, history and keys stay where they are. The app on your phone pick
 ## How it is built
 
 - `public/` is the app on the phone (plain HTML, CSS and JavaScript).
-- `src/` is the Cloudflare Worker: it keeps your list in D1 and sends the reminders every minute (`webpush.js`). `assistant.js` is the ask dosis part on the server; `public/talk.js` checks every change it proposes before it is shown to you.
+- `src/` is the Cloudflare Worker: it keeps your list in D1 and sends the reminders every minute (`webpush.js`). `assistant.js` is the ask dosis part on the server, built with Llama (Meta's Llama 3.3, on Cloudflare's AI in your account); `public/talk.js` checks every change it proposes before it is shown to you.
 - `tools/build2.mjs` makes the `dist` folder that goes to Cloudflare. It runs by itself before every deploy (`[build]` in `wrangler.toml`). `tools/keys.mjs` is only for bringing your own reminder keys.
 
 ---
 
 <p align="center"><a href="https://unfunded.ai/dosis/"><b>unfunded.ai/dosis</b></a> · <a href="https://unfunded.ai/apps/">All the apps</a> · <a href="https://unfunded.ai/journal/">Journal</a> · <a href="LICENSE">License</a></p>
 
-<p align="center">Free for personal use (PolyForm Noncommercial 1.0.0): read it, change it, share it, just don't sell it.<br>Made at <a href="https://unfunded.ai"><b>unfunded.ai</b></a>. Real software by one person.</p>
+<p align="center">Free for personal use (PolyForm Noncommercial 1.0.0): read it, change it, share it, just don't sell it.<br>Made at <a href="https://unfunded.ai"><b>unfunded.ai</b></a>. Real software by one person. AI writes the code: <a href="https://unfunded.ai/about/">how it is made</a>.</p>
