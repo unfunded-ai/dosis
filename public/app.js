@@ -409,7 +409,8 @@ function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' 
 const APPLE_PHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function backupBlock() {
   const last = state.settings.lastBackup;
-  const due = !last || L.daysBetween(last, today()) >= 14;
+  const has = (state.injections || []).length + (state.pills || []).length + ((state.health || {}).readings || []).length + ((state.body || {}).tests || []).length > 0;
+  const due = has && (!last || L.daysBetween(last, today()) >= 14);   // nothing saved yet means nothing to back up: no red Due
   const r = ui.restore;
   const count = s => [(s.injections || []).length + (s.pills || []).length, ((s.health || {}).readings || []).length, ((s.body || {}).tests || []).length];
   const less = r ? ['medicines', 'readings', 'blood tests'].map((w, i) => { const a = count(state)[i], b = count(r.state)[i]; return b < a ? `${b} ${w} (this phone has ${a})` : ''; }).filter(Boolean) : [];   // a file that holds less than the phone would quietly erase the rest
@@ -927,11 +928,11 @@ function viewEditInj() {
     <div class="nav"><button class="l" data-act="cancel">Cancel</button><span class="c">${e.isNew ? 'New injection' : 'Change dose'}</span><button class="r" data-act="save-inj">Save</button></div>
     <input class="big-name" data-field="name" value="${esc(d.name)}" placeholder="Medicine name" aria-label="Medicine name" autocomplete="off">
     <div class="amount">
-      <div class="value"><b>${isMl ? Number(d.amount).toFixed(2) : Number(d.amount)}</b><span>${isMl ? 'ml' : 'units'}</span></div>
+      <div class="value"><b${d.amount ? '' : ' class="unset"'}>${isMl ? Number(d.amount).toFixed(2) : Number(d.amount)}</b><span>${isMl ? 'ml' : 'units'}</span></div>
       <div class="seg" style="width:200px"><button class="${isMl ? 'on' : ''}" data-act="unit" data-u="ml">ml</button><button class="${isMl ? '' : 'on'}" data-act="unit" data-u="units">units</button></div>
       <div class="stepper">
         <button class="round" data-act="amt" data-d="-1" aria-label="Lower dose">${I.minus()}</button>
-        <span class="step-text">Steps of ${isMl ? '0.05' : '1'}</span>
+        <span class="step-text">${d.amount ? `Steps of ${isMl ? '0.05' : '1'}` : 'Set your dose'}</span>
         <button class="round black" data-act="amt" data-d="1" aria-label="Raise dose">${I.plus()}</button>
       </div>
     </div>
@@ -1228,7 +1229,7 @@ function markTaken(key, ymd) {
 function startEditInj(id) {
   const x = state.injections.find(i => i.id === id);
   const t = today();
-  const draft = x ? JSON.parse(JSON.stringify(x)) : { id: uid(), name: '', amount: 0.5, unit: 'ml', time: '20:00', repeat: { type: 'weekly', days: [L.weekdayOf(t)] }, history: [] };
+  const draft = x ? JSON.parse(JSON.stringify(x)) : { id: uid(), name: '', amount: 0, unit: 'ml', time: '20:00', repeat: { type: 'weekly', days: [] }, history: [] };   // no dose and no day yet: testers took a filled-in dose for their own
   if (!draft.repeat) draft.repeat = { type: 'weekly', days: [] };
   if (!draft.repeat.days) draft.repeat.days = [];
   if (!draft.repeat.n) draft.repeat.n = 2;
@@ -1250,7 +1251,8 @@ function saveInj() {
   const e = ui.edit, d = e.draft;
   d.name = (d.name || '').trim();
   if (!d.name) { toast('Type the name first'); const f = document.querySelector('[data-field="name"]'); if (f) f.focus(); return false; }
-  if (d.repeat.type === 'weekly' && !d.repeat.days.length) { toast('Pick at least one day'); return false; }
+  if (!(d.amount > 0)) { toast('Set your dose with + and −'); return false; }
+  if (d.repeat.type === 'weekly' && !d.repeat.days.length) { toast('Tap the days you take it'); return false; }
   if (e.orig && (e.orig.amount !== d.amount || e.orig.unit !== d.unit)) {
     d.history = d.history || [];
     d.history.push({ date: today(), from: L.fmtAmount(e.orig), to: L.fmtAmount(d) });
@@ -1382,7 +1384,7 @@ document.addEventListener('click', async ev => {
       break;
     case 'unit': {
       const u = el.dataset.u;
-      if (u !== e.draft.unit) { e.draft.unit = u; e.draft.amount = u === 'units' ? Math.max(1, Math.round(e.draft.amount)) : Math.min(e.draft.amount, 5); if (u === 'ml' && e.draft.amount > 5) e.draft.amount = 0.5; }
+      if (u !== e.draft.unit) { e.draft.unit = u; e.draft.amount = !e.draft.amount ? 0 : u === 'units' ? Math.max(1, Math.round(e.draft.amount)) : Math.min(e.draft.amount, 5); if (u === 'ml' && e.draft.amount > 5) e.draft.amount = 0.5; }
       break;
     }
     case 'amt': {
@@ -1391,7 +1393,7 @@ document.addEventListener('click', async ev => {
       else e.draft.amount = Math.max(0, Math.round((e.draft.amount + dlt * 0.05) * 100) / 100);
       break;
     }
-    case 'rep': e.draft.repeat.type = el.dataset.t; if (el.dataset.t === 'every') e.draft.repeat.start = e.draft.repeat.start || today(); if (el.dataset.t === 'weekly' && !e.draft.repeat.days.length) e.draft.repeat.days = [L.weekdayOf(today())]; break;
+    case 'rep': e.draft.repeat.type = el.dataset.t; if (el.dataset.t === 'every') e.draft.repeat.start = e.draft.repeat.start || today(); break;
     case 'every': e.draft.repeat.n = Math.min(30, Math.max(1, e.draft.repeat.n + Number(el.dataset.d))); break;
     case 'day': {
       const i = Number(el.dataset.i), days = e.draft.repeat.days;

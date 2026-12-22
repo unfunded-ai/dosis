@@ -1,5 +1,5 @@
 // dosis service worker (the download from unfunded.ai): shows reminders and keeps the app working offline
-const CACHE = 'dosis-app-v3';
+const CACHE = 'dosis-app-v4';
 const HOME = new URL('./', self.location).pathname;            // the app's own folder
 const SHELL = ['./', 'app.css', 'app.js', 'logic.js', 'strip.js', 'local.js', 'info.js', 'talk.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 

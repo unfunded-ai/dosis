@@ -98,6 +98,7 @@ button.grow { width: 100%; border-left: none; border-right: none; border-top: no
 .amount .value { display: flex; align-items: baseline; gap: 8px; }
 .amount .value b { font-family: var(--display); font-size: 72px; font-weight: 600; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
 .amount .value span { font-size: 22px; font-weight: 500; color: var(--grey); }
+.amount .value b.unset { color: #C7C7CC; }
 .seg { display: flex; background: #F2F2F7; border-radius: 10px; padding: 2px; }
 .seg button { flex: 1; height: 32px; border: none; border-radius: 8px; background: transparent; color: var(--grey); font-size: 14px; font-weight: 500; padding: 0 10px; white-space: nowrap; }
 .seg button.on { background: #FFF; color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
