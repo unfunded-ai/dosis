@@ -40,6 +40,12 @@ Not medical advice. Dosis reminds you and keeps the record. Your doctor decides.
 
 **The easy way:** the plain-words guide at [unfunded.ai/dosis/setup](https://unfunded.ai/dosis/setup/). Or let Claude on your computer do it for you: the guide shows how.
 
+## Two ways to use Dosis
+
+**The download.** Open [unfunded.ai/dosis/app](https://unfunded.ai/dosis/app/) on your phone and add it to your Home Screen. There is nothing to set up. Everything you enter stays on your phone. So that the phone can ring while Dosis is closed, a small reminder bell is told when your reminders are due and whether today's are ticked, never a name, a medicine, a dose or a reading. The download has no Ask dosis. Its files are in [`download/`](download/) and the bell is in [`bell/`](bell/).
+
+**Your own server.** Everything below this line: your own copy on your own free Cloudflare account, with Ask dosis.
+
 ## Set it up
 
 ### Step 1 · Put Dosis on Cloudflare

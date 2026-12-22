@@ -1,0 +1,19 @@
+# dosis bell · the reminder bell for Dosis as a download (unfunded.ai/dosis/app). It is told when, never what.
+# Its own name and its own database: nothing here touches any other Dosis. The database is created on the first deploy.
+# NEVER delete the database: the bell's reminder key lives in it, and every phone is tied to that key.
+name = "dosis-bell"
+main = "bell.js"
+compatibility_date = "2025-09-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "bell.unfunded.ai", custom_domain = true }]
+
+[vars]
+CONTACT_EMAIL = "hello@unfunded.ai"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dosis-bell-data"
+
+[triggers]
+crons = ["* * * * *"]

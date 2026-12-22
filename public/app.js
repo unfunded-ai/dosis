@@ -411,7 +411,9 @@ function backupBlock() {
   const last = state.settings.lastBackup;
   const due = !last || L.daysBetween(last, today()) >= 14;
   const r = ui.restore;
-  const ask = r ? `<div class="grow" style="flex-direction:column;align-items:stretch;gap:12px;padding:14px 0"><span>Replace everything on this phone with the backup from ${esc(fmtShortDate(r.savedOn))}?</span><span class="btnrow"><button class="btn outline" data-act="restore-no" style="flex:1">Cancel</button><button class="btn black" data-act="restore-yes" style="flex:1">Restore</button></span></div>` : '';
+  const count = s => [(s.injections || []).length + (s.pills || []).length, ((s.health || {}).readings || []).length, ((s.body || {}).tests || []).length];
+  const less = r ? ['medicines', 'readings', 'blood tests'].map((w, i) => { const a = count(state)[i], b = count(r.state)[i]; return b < a ? `${b} ${w} (this phone has ${a})` : ''; }).filter(Boolean) : [];   // a file that holds less than the phone would quietly erase the rest
+  const ask = r ? `<div class="grow" style="flex-direction:column;align-items:stretch;gap:12px;padding:14px 0"><span>Replace everything on this phone with the backup from ${esc(fmtShortDate(r.savedOn))}? This can't be undone.</span>${less.length ? `<span style="color:#C0392B;font-weight:600">Careful: this file holds only ${esc(less.join(', '))}.</span>` : ''}<span class="btnrow"><button class="btn outline" data-act="restore-no" style="flex:1">Cancel</button><button class="btn black" data-act="restore-yes" style="flex:1">Restore</button></span></div>` : '';
   return `<div><p class="label" style="margin-left:4px">Backup</p><div class="group">
       <button class="grow" data-act="backup-save" style="min-height:60px"><span class="main"><span style="font-weight:600">Save backup</span><small>${last ? 'Last saved ' + esc(fmtShortDate(last)) : 'Not saved yet'}${due ? ' · <b class="due">Due</b>' : ''}</small></span>${I.right()}</button>
       <label class="grow" style="cursor:pointer"><span>Restore from backup</span>${I.right()}<input type="file" accept=".json,application/json" data-restore style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></label>
@@ -444,7 +446,13 @@ function readBackup(input) {
     try {
       const b = JSON.parse(rd.result);
       const st = b && b.app === 'dosis' && b.state;
-      if (!st || !st.settings || !Array.isArray(st.injections) || !Array.isArray(st.pills)) throw new Error('not a backup');
+      const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+      const plain = x => x.id == null || /^[A-Za-z0-9_-]{1,40}$/.test(String(x.id));   // ids are plain words, never markup
+      const list = (x, need) => (x == null ? !need : Array.isArray(x) && x.every(e => isObj(e) && plain(e)));   // every entry must be a real entry: one broken one used to leave the app blank
+      if (!isObj(st) || !isObj(st.settings) || !list(st.injections, true) || !list(st.pills, true)
+        || (st.log != null && !isObj(st.log)) || (st.later != null && !isObj(st.later))
+        || (st.health != null && (!isObj(st.health) || !list(st.health.readings)))
+        || (st.body != null && (!isObj(st.body) || !list(st.body.tests)))) throw new Error('not a backup');
       ui.restore = { savedOn: b.savedOn || today(), state: st };
     } catch (_) { ui.restore = null; toast('That file is not a dosis backup'); }
     render();
@@ -471,7 +479,7 @@ function viewSettings() {
     </div></div></div>` : '';
   let rem;
   if (!pushSupported()) rem = `<div class="grow"><span>Reminders</span><span class="val">Open dosis from your Home Screen</span></div>`;
-  else if (Notification.permission === 'denied') rem = `<div class="grow"><span>Reminders</span><span class="val">Blocked in iPhone Settings</span></div>`;
+  else if (Notification.permission === 'denied') rem = `<div class="grow"><span>Reminders</span><span class="val">Blocked in ${APPLE_PHONE ? 'iPhone' : 'phone'} Settings</span></div>`;
   else if (subscribed && Notification.permission === 'granted') rem = `<div class="grow"><span>Reminders</span><span class="val">On</span></div><button class="grow" data-act="test"><span>Send a test reminder</span>${I.right()}</button>`;
   else rem = `<button class="grow add" data-act="enable-push">Turn on reminders</button>`;
   const np = L.notifyPrefs(state);
@@ -1273,11 +1281,11 @@ function savePill() {
 async function enablePush() {
   try {
     const perm = await Notification.requestPermission();
-    if (perm !== 'granted') { toast('Reminders were not allowed'); render(); return; }
+    if (perm !== 'granted') { toast('Reminders are off. You can turn them on in Settings.'); render(); return; }
     await subscribePush();
     toast('Reminders are on');
   } catch (err) {
-    toast('Could not turn on reminders. Try again.');
+    toast('Could not turn on reminders. Check your connection and try again.');
   }
   render();
 }
